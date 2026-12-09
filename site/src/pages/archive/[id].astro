@@ -237,7 +237,7 @@ const recordStructuredData = {
   dateCreated: item.core.created_date,
   dateModified: item.core.updated_date,
   temporalCoverage: view.dateDisplay || undefined,
-  contentLocation: hasText(view.placeDisplay) && !view.placeDisplay.includes('未知')
+  contentLocation: view.canonicalPlaceFilters.length > 0 && hasText(view.placeDisplay) && !view.placeDisplay.includes('未知')
     ? { '@type': 'Place', name: view.placeDisplay }
     : undefined,
   keywords: view.tags.length ? view.tags : undefined,
