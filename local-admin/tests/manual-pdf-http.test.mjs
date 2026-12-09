@@ -83,10 +83,23 @@ test('共享全局容量检查：PDF预留挡住图片上传；取消后原图�
 
 test('同一账号同时只能一个图片或PDF传输；竞争取消不会发布或覆盖',async t=>{
   const f=await fixture(t),d=await draft(f),op=await prepare(f,d);
-  const request=http.request(f.origin+d.base+'/pdf/uploads/'+op.upload_id+'/content',{method:'POST',headers:headers(f)});let earlyResponse=null;request.on('response',response=>{earlyResponse=response.statusCode;response.resume();});request.on('error',()=>{});request.write(pdf.subarray(0,8));t.after(()=>request.destroy());
-  // 等到真实接收状态再检查竞争，避免短轮询在并行文件测试下饥饿写锁或提前断言。
-  const deadline=Date.now()+10000;let state='reserved';
-  do{const receipt=await status(f,d,op);assert.equal(receipt.status,200);state=receipt.body.state;if(state==='receiving')break;assert.equal(earlyResponse,null,'未完成的传输不应提前返回HTTP响应');await new Promise(r=>setTimeout(r,25));}while(Date.now()<deadline);
+  let receivingStarted=false,resolveReceiving,rejectReceiving;
+  const receivingReady=new Promise((resolve,reject)=>{resolveReceiving=resolve;rejectReceiving=reject;});
+  const receive=f.submissions.receiveAccountManualPdf;
+  f.submissions.receiveAccountManualPdf=options=>{
+    if(options.id===d.id&&options.uploadId===op.upload_id){
+      const incoming=options.request,iterate=incoming[Symbol.asyncIterator];
+      // 真实接收函数只有在receiving已落盘、启动事务已解锁且part已打开后才开始迭代。
+      // 保留原迭代器，不提前读取/结束字节，也不以会争写锁的status请求探测就绪。
+      incoming[Symbol.asyncIterator]=function(...args){const iterator=Reflect.apply(iterate,this,args);receivingStarted=true;resolveReceiving();return iterator;};
+    }
+    return receive(options);
+  };
+  const request=http.request(f.origin+d.base+'/pdf/uploads/'+op.upload_id+'/content',{method:'POST',headers:headers(f)});let earlyResponse=null;request.on('response',response=>{earlyResponse=response.statusCode;response.resume();if(!receivingStarted)rejectReceiving(new Error('未完成的传输不应提前返回HTTP响应：'+earlyResponse));});request.on('error',error=>{if(!receivingStarted)rejectReceiving(error);});request.write(pdf.subarray(0,8));t.after(()=>request.destroy());
+  let deadline;
+  try{await Promise.race([receivingReady,new Promise((_,reject)=>{deadline=setTimeout(()=>reject(new Error('本次传输应在10秒内进入真实接收状态')),10000);})]);}finally{clearTimeout(deadline);}
+  assert.equal(earlyResponse,null,'未完成的传输不应提前返回HTTP响应');
+  const receipt=await status(f,d,op);assert.equal(receipt.status,200);const state=receipt.body.state;
   assert.equal(state,'receiving','本次传输应在10秒内进入真实接收状态');assert.equal((await wire(f,d,op)).status,409);
   const another=await f.request('/api/account/manual-drafts',{method:'POST',body:{request_key:key(),manual}});assert.equal(another.status,200);
   const empty=new FormData();assert.equal((await f.request('/api/account/manual-drafts/'+another.body.id+'/pages/upload',{method:'POST',body:empty})).status,409);

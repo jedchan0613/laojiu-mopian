@@ -24,3 +24,23 @@ test('图数不符、说明顺序颠倒、未知页次、漏页或重复标记�
     [source.replace('【第2页】', '正文里提到【第2页】'), descriptions, 3],
   ]) assert.deepEqual(letterTranscriptionPages(text, captions, count), []);
 });
+
+test('已核读的等号式独立页标也可逐图对照，原文字与换行完整保留', () => {
+  const text = '核读说明\r\n===== 第1页 =====\r\n第一页。\r\n\r\n===== 第2页 =====\r\n续页及[署名已遮盖]。';
+  const pages = letterTranscriptionPages(text, ['第1页，正文。', '第2页，附记。'], 2);
+  assert.equal(pages.length, 2);
+  assert.equal(pages.join(''), text);
+  assert.ok(pages[1].startsWith('===== 第2页 ====='));
+});
+
+test('等号页标仍须独立、连续且与图数和图注相符', () => {
+  const text = '===== 第1页 =====\n正文\n===== 第2页 =====\n续页';
+  const captions = ['第1页，正文。', '第2页，附记。'];
+  for (const [value, labels, count] of [
+    [text.replace('===== 第2页 =====', '正文里的===== 第2页 ====='), captions, 2],
+    [text.replace('第2页', '第3页'), captions, 2],
+    [text.replace('第2页', '第1页'), captions, 2],
+    [text, [...captions].reverse(), 2],
+    [text, captions, 3],
+  ]) assert.deepEqual(letterTranscriptionPages(value, labels, count), []);
+});
