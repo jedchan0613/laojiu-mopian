@@ -2,12 +2,21 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
-	getDecade, getDecadeOptions, sortDictionaryEntries, getArchiveCategoryOptions,
+	getDecade, getDecadeOptions, getArchivePlaceDisplay, sortDictionaryEntries, getArchiveCategoryOptions,
 	getArchiveTypeOrder, compareReferenceValues, managementStatusOrder, getManagementStatus,
 } from '../../shared/archive-reference.mjs';
 
 const categories = JSON.parse(await readFile(new URL('../../site/src/data/archive-categories.json', import.meta.url), 'utf8')).categories;
 const dictionarySource = JSON.parse(await readFile(new URL('../../site/src/data/standards/code-dictionary.json', import.meta.url), 'utf8'));
+test('地点缺项在六语言下显示待考提示，真实地点保持顺序且不写回来源', () => {
+	const empty = Object.freeze([undefined, '', '  ']);
+	const labels = ['地点待考','Location unconfirmed','ยังไม่ทราบสถานที่','場所未確認','장소 미확인','地點待考'];
+	for (const [index, locale] of ['zh-CN','en','th','ja','ko','zh-Hant'].entries()) assert.equal(getArchivePlaceDisplay(empty, locale), labels[index]);
+	const parts = Object.freeze([' 中国 ', '广东', '广东', '', '广州']);
+	assert.equal(getArchivePlaceDisplay(parts, 'en'), '中国 / 广东 / 广州');
+	assert.deepEqual(parts, [' 中国 ', '广东', '广东', '', '广州']);
+	assert.equal(getArchivePlaceDisplay(['未知']), '未知');
+});
 const freeze = (value) => {
 	if (value && typeof value === 'object') {
 		Object.values(value).forEach(freeze);

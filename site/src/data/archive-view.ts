@@ -1,5 +1,5 @@
 import {translationLocales,supportedLocales} from '../../../shared/locale-config.mjs';
-import { getDecade } from '../../../shared/archive-reference.mjs';
+import { getDecade, getArchivePlaceDisplay } from '../../../shared/archive-reference.mjs';
 export { getDecade };
 import type { ArchiveItem, ObjectType } from './archive-schema';
 import { getCodeEntry, getCodeLabel, getArchiveTermLabel, isTranslatedArchiveLocale } from './code-dictionary';
@@ -32,7 +32,7 @@ export const createArchiveRecordView = (item: ArchiveItem, requestedLocale: stri
   const fields = ['country', 'province', 'city', 'district', 'street_town', 'specific_place'] as const;
   const canonicalPlaceFilters = uniqueText(fields.map((field) => item.core[field]));
   const placeFilterLabels = Object.fromEntries(fields.filter((field) => hasText(item.core[field])).map((field) => [item.core[field]!.trim(), localizedCore[field]?.trim() ?? item.core[field]!.trim()]));
-  const placeDisplay = uniqueText(fields.map((field) => localizedCore[field])).join(' / ');
+  const placeDisplay = getArchivePlaceDisplay(fields.map((field) => localizedCore[field]), locale);
   const canonicalTags = uniqueText(item.public_view.tags);
   const rawLocalizedTags = getLocalizedArchiveValue(item, 'public_view.tags', locale);
   const tags = Array.isArray(rawLocalizedTags) ? uniqueText(rawLocalizedTags) : canonicalTags;

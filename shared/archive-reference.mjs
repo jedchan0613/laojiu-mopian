@@ -1,4 +1,11 @@
 // 展示参照共用规则。分类及代码含义仍来自现有主数据，本模块只统一取值和顺序。
+// 仅用于展示缺项，不把提示语写入地点字段、筛选项或检索数据。
+export const getArchivePlaceDisplay = (parts = [], locale = 'zh-CN') => {
+	const place = [...new Set(parts.filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()))].join(' / ');
+	if (place) return place;
+	return ({'zh-CN':'地点待考',en:'Location unconfirmed',th:'ยังไม่ทราบสถานที่',ja:'場所未確認',ko:'장소 미확인','zh-Hant':'地點待考'})[locale] ?? '地点待考';
+};
+
 export const getDecade = (dateDisplay) => {
 	const year = String(dateDisplay ?? '').match(/\d{4}/)?.[0];
 	return year ? String(Math.floor(Number(year) / 10) * 10) : undefined;
