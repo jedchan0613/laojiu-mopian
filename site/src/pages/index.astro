@@ -3,14 +3,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import HomeEditorial from '../components/HomeEditorial.astro';
 import { t, getLocale } from '../i18n/ui';
 import { serializeHtmlJson } from '../../../shared/html-json.mjs';
-import { archiveItems } from '../data/archive';
+import { discoverableArchiveItems } from '../data/archive-discovery';
 import { archiveCategories, getArchiveCategorySlug } from '../data/archive-categories';
-import { createArchiveRecordView, isPublishedArchiveItem } from '../data/archive-view';
+import { createArchiveRecordView } from '../data/archive-view';
 import { createAlbumBrowseViews } from '../data/album-browse';
 import { getResponsiveImage } from '../data/responsive-images';
 
 const locale = getLocale(Astro.url.pathname);
-const publishedItems = archiveItems.filter(isPublishedArchiveItem);
+const publishedItems = discoverableArchiveItems;
 const publishedViews = publishedItems.map(item => createArchiveRecordView(item, locale));
 const albums = createAlbumBrowseViews(publishedItems, locale);
 const categoryEntries = archiveCategories.map(category => ({

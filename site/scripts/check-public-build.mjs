@@ -203,6 +203,34 @@ check(Boolean(englishHome), '缺少英语首页。');
 check(Boolean(englishArchiveIndex), '缺少英语档案列表。');
 check(englishDetailPages.length === detailPages.length, '中英文公开档案详情页数量不一致。');
 const chineseRecordIds = new Set(detailPages.map((page) => page.relativePath.split('/')[1]));
+const builtPagePaths = new Set(htmlEntries.map((page) => page.relativePath));
+const manualBridges = new Map();
+const bridgeTag = /<a\b(?=[^>]*\bdata-manual-destination(?:\s|=|>))[^>]*\bhref="(\/manuals\/[a-z0-9-]+\/)"[^>]*>/;
+for (const page of detailPages) {
+ const match = page.html.match(bridgeTag);
+ if (!match) continue;
+ const id = page.relativePath.split('/')[1];
+ manualBridges.set(id, match[1]);
+ check(builtPagePaths.has(match[1].slice(1) + 'index.html'), id + ' 缺少迁入后的说明书详情。');
+}
+const discoveryIds = new Set([...chineseRecordIds].filter(id => !manualBridges.has(id)));
+const isDiscoverySet = ids => ids.length === discoveryIds.size && new Set(ids).size === ids.length && ids.every(id => discoveryIds.has(id));
+for (const definition of localeDefinitions) {
+ const prefix = definition.prefix ? definition.prefix + '/' : '';
+ for (const [id, href] of manualBridges) {
+  const legacy = htmlEntries.find(page=>page.relativePath===prefix+'archive/'+id+'/index.html');
+  check(legacy?.html.match(bridgeTag)?.[1]===href && /name="robots"[^>]*content="noindex,follow"/.test(legacy.html), id+' 缺少同一说明书入口或旧链接去索引标记。');
+ }
+}
+if (archiveIndex) {
+ const match = archiveIndex.html.match(/id="archive-search-index"[^>]*>([^<]+)<\/script>/);
+ const file = match && JSON.parse(match[1]).url;
+ check(typeof file === 'string' && /^\/archive-search\/[0-9a-f]+\.json$/.test(file), '缺少有效的档案搜索索引。');
+ if (typeof file === 'string' && /^\/archive-search\/[0-9a-f]+\.json$/.test(file)) {
+  const records = JSON.parse(await readFile(join(distRoot, file.slice(1)), 'utf8'));
+  check(isDiscoverySet(records.map(row=>row.id)), '档案搜索索引与普通目录集合不一致。');
+ }
+}
 for (const page of englishDetailPages) {
 	const itemId = page.relativePath.split('/')[2];
 	check(chineseRecordIds.has(itemId), `${page.relativePath} 没有对应中文档案，可能改变了档案身份。`);
@@ -215,10 +243,10 @@ for (const page of englishDetailPages) {
 	check(usageSection.includes('data-download-available="true"') === usageSection.includes('data-download-publication-copy'), `${page.relativePath} 的下载入口与权利策略不一致。`);
 	check(!/<section[^>]*class="record-section"[^>]*>\s*<\/section>/s.test(page.html), `${page.relativePath} 出现空内容区块。`);
 }
-if (englishHome) check(extractRandomIndexIds(englishHome.html).length === detailPages.length, '英语首页随机索引改变了档案集合。');
+if (englishHome) check(isDiscoverySet(extractRandomIndexIds(englishHome.html)), '英语首页随机索引改变了档案集合。');
 if (englishArchiveIndex) {
 	const ids = [...englishArchiveIndex.html.matchAll(/data-archive-id="([^"]+)"/g)].map((match) => match[1]);
-	check(ids.length === detailPages.length && ids.every((id) => chineseRecordIds.has(id)), '英语档案列表与中文公开集合不一致。');
+	check(isDiscoverySet(ids), '英语档案列表与中文公开集合不一致。');
 	check(englishArchiveIndex.html.includes('id="archive-search-index"'), '英语档案列表缺少搜索索引。');
 }
 // 每个语言版本共用同一资料、图片与权限身份；缺译文页按语言独立禁止收录。
@@ -235,7 +263,7 @@ for(const definition of localeDefinitions.filter(entry=>entry.prefix)){
  const accounts=htmlEntries.filter(entry=>entry.relativePath===prefix+'login/index.html'||entry.relativePath.startsWith(prefix+'me/'));
  check(accounts.length===htmlEntries.filter(entry=>entry.relativePath==='login/index.html'||entry.relativePath.startsWith('me/')).length,definition.locale+' 账户页不完整');
  for(const page of accounts)check(page.html.includes('name="robots"')&&page.html.includes('noindex'),page.relativePath+' 账户页未禁止收录');
- if(translatedHome)check(extractRandomIndexIds(translatedHome.html).length===detailPages.length,definition.locale+' 随机档案集合不一致');
+ if(translatedHome)check(isDiscoverySet(extractRandomIndexIds(translatedHome.html)),definition.locale+' 随机档案集合不一致');
 }
 check(homeSource.includes('HomeEditorial'), '首页没有接入已选定的暖白编辑式版式。');
 check(
@@ -278,7 +306,7 @@ if (notFoundPage) {
   check(notFoundPage.html.includes('action="/archive/"'), '404 页面搜索框没有指向档案列表页。');
   check(notFoundPage.html.includes('data-random-record-button'), '404 页面缺少「随手翻一件」随机浏览入口。');
   check(
-    extractRandomIndexIds(notFoundPage.html).length === detailPages.length,
+    isDiscoverySet(extractRandomIndexIds(notFoundPage.html)),
     '404 页随机浏览索引与公开详情页数量不一致。',
   );
 }
@@ -365,7 +393,7 @@ if (archiveIndex) {
 		check(markup.includes('data-random-record-button'), `${relativeHome} 缺少随手翻一件入口。`);
 		check(markup.includes('data-view-history') && markup.includes('data-view-history-clear'), `${relativeHome} 缺少浏览足迹或清空入口。`);
 		const randomIds = extractRandomIndexIds(markup);
-		check(randomIds.length === chineseRecordIds.size && new Set(randomIds).size === randomIds.length && randomIds.every((id) => chineseRecordIds.has(id)), `${relativeHome} 随机浏览索引与公开档案集合不一致。`);
+		check(isDiscoverySet(randomIds), `${relativeHome} 随机浏览索引与公开档案集合不一致。`);
 	}
 }
 
@@ -399,7 +427,7 @@ if (archiveIndex) {
 	check(home?.html.includes('id="home-albums-heading"'), '首页缺少清楚的按相册浏览入口。');
 	// 首页选读按相册去重；目录仍需包含每一件已公开档案。
 	const likeIds = [...archiveIndex.html.matchAll(/data-archive-like[^>]*data-item-id="([^"]+)"/g)].map((match) => match[1]);
-	check(archiveIds.length === detailPages.length, '档案列表数量与公开详情页数量不一致。');
+	check(isDiscoverySet(archiveIds), '档案列表与普通档案集合不一致。');
 	check(likeIds.length === 0, '档案列表不应再显示点赞入口。');
 	check(pageLoadsScriptMarker(archiveIndex, '/api/likes?items='), '档案列表缺少点赞计数程序。');
 	check(archiveIndex.html.includes('id="archive-sort"'), '档案列表缺少排序控件。');
@@ -434,6 +462,7 @@ for (const definition of localeDefinitions) {
 	const page = htmlEntries.find(entry => entry.relativePath === relativePath);
 	check(Boolean(page), `${relativePath} 缺少档案目录。`);
 	if (!page) continue;
+	check(isDiscoverySet([...page.html.matchAll(/data-archive-id="([^"]+)"/g)].map(match => match[1])), relativePath + " 普通档案集合不一致。");
 	check(/<details\b[^>]*id="archive-more-filters"[^>]*data-archive-paths/.test(page.html), `${relativePath} 缺少合并的年代、地点与标签入口。`);
 	check(/<details\b[^>]*data-sort-menu/.test(page.html), `${relativePath} 缺少轻量排序菜单。`);
 	for (const id of ['archive-category', 'archive-decade', 'archive-place', 'archive-tag', 'archive-sort']) {
@@ -570,7 +599,7 @@ if (configuredSiteUrl) {
 }
 
 // 相册入口必须指向本次实际生成的页面；仅“编号有值”不能证明链接可用。
-const builtPagePaths = new Set(htmlEntries.map((page) => page.relativePath));
+
 for (const page of htmlEntries) {
 	for (const match of page.html.matchAll(/<a\b[^>]*href="(\/(?:(?:en|th|ja|ko|zh-hant)\/)?albums\/[^"?#]+)"/g)) {
 		const target = decodeURIComponent(match[1]).replace(/^\//,'').replace(/\/$/,'') + '/index.html';

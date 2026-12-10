@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { responsiveImageStems } from './responsive-image-stems.mjs';
 import { assertPublicationImageSignature, createPublicationImageInput } from '../../shared/publication-image-safety.mjs';
 
 const siteDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -84,11 +85,14 @@ if (await pathExists(archiveDirectory)) {
 	for (const itemEntry of itemEntries.filter((entry) => entry.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
 		const sourceDirectory = path.join(archiveDirectory, itemEntry.name);
 		const targetDirectory = path.join(outputDirectory, itemEntry.name);
-		const fileEntries = await fs.readdir(sourceDirectory, { withFileTypes: true });
-		for (const fileEntry of fileEntries.filter((entry) => entry.isFile() && supportedImagePattern.test(entry.name)).sort((a, b) => a.name.localeCompare(b.name))) {
+		const fileEntries = (await fs.readdir(sourceDirectory, { withFileTypes: true }))
+			.filter((entry) => entry.isFile() && supportedImagePattern.test(entry.name))
+			.sort((a, b) => a.name.localeCompare(b.name));
+		const stems = responsiveImageStems(fileEntries.map((entry) => entry.name));
+		for (const fileEntry of fileEntries) {
 			const sourcePath = path.join(sourceDirectory, fileEntry.name);
 			const sourcePublicPath = `/archive/${itemEntry.name}/${fileEntry.name}`;
-			const stem = path.basename(fileEntry.name, path.extname(fileEntry.name));
+			const stem = stems.get(fileEntry.name);
 			const sourceHash = await sha256(sourcePath);
 			const previousEntry = previousManifest[sourcePublicPath];
 			const sourceFile = await fs.open(sourcePath, 'r');

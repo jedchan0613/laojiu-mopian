@@ -4,12 +4,10 @@ import { t, getLocale, localizePath, canonicalPath } from '../i18n/ui';
 const locale = getLocale(Astro.url.pathname);
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { serializeHtmlJson } from '../../../shared/html-json.mjs';
-import { archiveItems } from '../data/archive';
-import { isPublishedArchiveItem } from '../data/archive-view';
+import { discoverableArchiveItems } from '../data/archive-discovery';
 
 // 随手翻一件：404 页也提供随机浏览，索引只包含已公开档案的永久编号。
-const randomRecordIds = archiveItems
-	.filter(isPublishedArchiveItem)
+const randomRecordIds = discoverableArchiveItems
 	.map((item) => item.core.item_id);
 ---
 

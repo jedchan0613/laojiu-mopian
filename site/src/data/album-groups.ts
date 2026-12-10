@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { archiveItems, type ArchiveItem } from './archive';
+import type { ArchiveItem } from './archive';
+import { discoverableArchiveItems } from './archive-discovery';
 import { isPublishedArchiveItem } from './archive-view';
 import { correspondenceIndex, curatedLetterAlbum } from '../../../shared/correspondence-topics.mjs';
 export { curatedLetterAlbum };
@@ -73,7 +74,7 @@ export const buildAlbumGroups = (items: ArchiveItem[]): AlbumGroup[] => {
     };
   });
 };
-export const publishedAlbumGroups = (): AlbumGroup[] => buildAlbumGroups(archiveItems);
+export const publishedAlbumGroups = (): AlbumGroup[] => buildAlbumGroups(discoverableArchiveItems);
 export const albumPhotoCount = (members: ArchiveItem[]) => members.filter((item) => item.core.object_type === 'PHO' && isPublishedArchiveItem(item)).length;
 
 /** 仅汇总公开照片自己的年代，不将总册年代赋给照片，也不覆盖原字段。 */

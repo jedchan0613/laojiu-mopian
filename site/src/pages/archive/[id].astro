@@ -9,6 +9,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import ArchiveLikeButton from '../../components/ArchiveLikeButton.astro';
 import ArchiveFavoriteButton from '../../components/ArchiveFavoriteButton.astro';
 import { archiveItems, type ArchiveItem } from '../../data/archive';
+import { discoverableArchiveItems, manualHrefForArchive } from '../../data/archive-discovery';
 import {
   archiveCategories,
   getArchiveCategorySlug,
@@ -40,7 +41,13 @@ interface Props {
 
 const { item } = Astro.props;
 const view = createArchiveRecordView(item, locale);
-const publishedViews = archiveItems.filter(isPublishedArchiveItem).map(item => createArchiveRecordView(item, locale));
+const publishedViews = discoverableArchiveItems.map(item => createArchiveRecordView(item, locale));
+const manualHref = manualHrefForArchive(view.id);
+const manualLabel = {
+  'zh-CN': '本件已归入说明书库，进入说明书阅读 →', 'zh-Hant': '本件已歸入說明書庫，進入說明書閱讀 →',
+  en: 'Read this item in the manual library (Chinese) →', th: 'อ่านรายการนี้ในคลังคู่มือ (ภาษาจีน) →',
+  ja: 'この資料を説明書ライブラリで読む（中国語） →', ko: '설명서 자료실에서 읽기(중국어) →',
+}[locale];
 const currentCategorySlug = getArchiveCategorySlug(view.objectType);
 const categorySource = archiveCategories.find((category) => category.slug === currentCategorySlug);
 const currentCategory = categorySource ? {...categorySource, label: t(categorySource.label, locale)} : undefined;
@@ -279,7 +286,7 @@ const breadcrumbStructuredData = {
   translationAvailability={Object.fromEntries(translationLocales.map(language=>[language,getArchiveTranslation(item,language).state==='published']))}
   englishAvailable={getArchiveTranslation(item,'en').state === 'published'}
   thaiAvailable={getArchiveTranslation(item,'th').state === 'published'}
-  robots={locale !== 'zh-CN' && view.translationState !== 'published' ? 'noindex,follow' : undefined}
+  robots={manualHref || (locale !== 'zh-CN' && view.translationState !== 'published') ? 'noindex,follow' : undefined}
 >
   <article class="record-page" data-record-id={view.id}>
     {locale !== 'zh-CN' && view.translationState !== 'published' && <p class="translation-notice" role="status">{t('Some translations are pending review. Source text is shown where a current translation is unavailable.',locale)}</p>}
@@ -303,6 +310,7 @@ const breadcrumbStructuredData = {
         <div class="record-heading-copy">
           <p class="section-mark"><span>{view.typeLabel}</span>{view.dateDisplay && <span>{view.dateDisplay}</span>}</p>
           <h1>{view.title}</h1>
+          {manualHref && <p class="translation-notice"><a class="ui-text-link" href={manualHref} data-manual-destination>{manualLabel}</a></p>}
         </div>
       </div>
       {albumGroup && (

@@ -6,14 +6,13 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AlbumBrowseCard from '../../components/AlbumBrowseCard.astro';
 import ArchiveFilterChoices from '../../components/ArchiveFilterChoices.astro';
 import { createAlbumBrowseViews } from '../../data/album-browse';
-import { archiveItems } from '../../data/archive';
+import { discoverableArchiveItems } from '../../data/archive-discovery';
 import {
   archiveCategories,
   getArchiveCategorySlug,
 } from '../../data/archive-categories';
 import {
   createArchiveRecordView,
-  isPublishedArchiveItem,
 } from '../../data/archive-view';
 import { getResponsiveImage } from '../../data/responsive-images';
 import { serializeHtmlJson } from '../../../../shared/html-json.mjs';
@@ -22,10 +21,8 @@ import {archiveSearchUrl} from '../../data/archive-search-index';
 import { getDecadeOptions, getArchiveTypeOrder } from '../../../../shared/archive-reference.mjs';
 import { createArchivePlaceFacets, isBrowseableArchivePlace, normalizeArchivePlace } from '../../../../shared/archive-place-filters.mjs';
 
-const publishedViews = archiveItems
-  .filter(isPublishedArchiveItem)
-  .map(item => createArchiveRecordView(item, locale));
-const albumBrowseViews = createAlbumBrowseViews(archiveItems, locale);
+const publishedViews = discoverableArchiveItems.map(item => createArchiveRecordView(item, locale));
+const albumBrowseViews = createAlbumBrowseViews(discoverableArchiveItems, locale);
 const albumKeyByItemId = new Map(albumBrowseViews.flatMap((album) => album.memberIds.map((id) => [id, album.slug] as const)));
 
 // 各端共同读取首个四位年份；无法确定的记录统一归入“年代未知”。
