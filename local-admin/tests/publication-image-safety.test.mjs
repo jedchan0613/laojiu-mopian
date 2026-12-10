@@ -72,6 +72,7 @@ test('构建器在隔离目录生成和复用衍生图；伪装格式不破坏�
 	await fs.copyFile(path.join(project, 'shared', 'publication-image-safety.mjs'), path.join(root, 'shared', 'publication-image-safety.mjs'));
 	const script = path.join(site, 'scripts', 'generate-responsive-images.mjs');
 	await fs.copyFile(path.join(project, 'site', 'scripts', 'generate-responsive-images.mjs'), script);
+	await fs.copyFile(path.join(project, 'site', 'scripts', 'responsive-image-stems.mjs'), path.join(site, 'scripts', 'responsive-image-stems.mjs'));
 	await fs.symlink(path.join(project, 'site', 'node_modules'), path.join(site, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
 	const bytes = await synthetic().jpeg().toBuffer();
 	await fs.writeFile(path.join(source, 'front-public.jpg'), bytes);

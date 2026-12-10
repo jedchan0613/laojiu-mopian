@@ -12,7 +12,7 @@ const publishedPredicate = archiveViewSource.match(/^export const isPublishedArc
 assert.ok(publishedPredicate, '应能读取项目实际使用的公开门禁');
 const groupSource = (await readFile(sourceUrl('album-groups.ts'), 'utf8'))
   .replace("../../../shared/correspondence-topics.mjs", new URL('../../shared/correspondence-topics.mjs', import.meta.url).href)
-  .replace(/import \{ archiveItems, type ArchiveItem \} from '\.\/archive';/, 'const archiveItems = [];')
+  .replace(/import \{ discoverableArchiveItems \} from '\.\/archive-discovery';/, 'const discoverableArchiveItems = [];')
   .replace(/import \{ isPublishedArchiveItem \} from '\.\/archive-view';/, publishedPredicate);
 const groupModuleUrl = moduleUrl(groupSource);
 

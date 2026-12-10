@@ -9,7 +9,7 @@ import {
 // Node原生去除类型，注入小型测试档案；执行真实分组源码，不加载生产档案或改写它们。
 const groupSource = (await readFile(new URL('../../site/src/data/album-groups.ts', import.meta.url), 'utf8'))
   .replace("../../../shared/correspondence-topics.mjs", new URL('../../shared/correspondence-topics.mjs', import.meta.url).href)
-  .replace(/import \{ archiveItems, type ArchiveItem \} from '\.\/archive';/, 'const archiveItems = [];')
+  .replace(/import \{ discoverableArchiveItems \} from '\.\/archive-discovery';/, 'const discoverableArchiveItems = [];')
   .replace(/import \{ isPublishedArchiveItem \} from '\.\/archive-view';/, `const isPublishedArchiveItem = (item) => item.core.record_status === 'ACT' && item.core.use_status === 'U3' && item.core.privacy_level === 'G';`);
 const groups = await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(groupSource)).toString('base64')}`);
 const registryUrl = new URL('../../shared/correspondence-topics.mjs', import.meta.url).href;
