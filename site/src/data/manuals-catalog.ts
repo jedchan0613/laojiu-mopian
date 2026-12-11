@@ -22,6 +22,10 @@ for(const document of manualsCatalog.documents){
   });
 }
 export const manualsSearchJson=JSON.stringify(manualSearchProjection(manualsCatalog));
+// 封面取自这份公开目录已经审核的阅读页，筛选后仍展示同一份扫描。
+export const manualsPreviews=Object.fromEntries(manualsCatalog.documents.map(document=>[
+  document.manual_key,document.pages[0]?{...document.pages[0],pageCount:document.pages.length}:null
+]));
 export const manualsBrowse=buildManualBrowse(manualsCatalog);
 export const manualsSearchVersion=createHash('sha256').update(manualsSearchJson).digest('hex').slice(0,24);
 export const manualsSearchUrl=`/manuals-search/${manualsSearchVersion}.json`;

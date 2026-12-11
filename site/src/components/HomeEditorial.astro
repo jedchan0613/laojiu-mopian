@@ -5,6 +5,7 @@ import type { AlbumBrowseView } from '../data/album-browse';
 import type { createArchiveRecordView } from '../data/archive-view';
 import { getResponsiveImage } from '../data/responsive-images';
 import { homepageEditorialCopy } from '../data/homepage-editorial-copy';
+import { manualsCatalog } from '../data/manuals-catalog';
 
 type RecordView = ReturnType<typeof createArchiveRecordView>;
 interface Props {
@@ -43,6 +44,21 @@ const selections = [...new Map([familyAlbum, phoneTopic, ...remainingAlbums]
   .map(album => [album.href, album])).values()].slice(0, 3);
 const activeCategories = categories.filter(category => category.count > 0);
 const pendingCategories = categories.filter(category => category.count === 0);
+const readableManuals = manualsCatalog.documents.filter(document => document.available && document.pages.length > 0);
+const medicineModelKeys = new Set(manualsCatalog.models.filter(model => model.category_key === 'medicines').map(model => model.model_key));
+const medicineManuals = readableManuals.filter(document => document.medicine_keys?.length || document.model_keys.some(key => medicineModelKeys.has(key)));
+const medicineManualKeys = new Set(medicineManuals.map(document => document.manual_key));
+const objectManuals = readableManuals.filter(document => !medicineManualKeys.has(document.manual_key));
+const manualCovers = [...new Map([objectManuals[0], medicineManuals[0], objectManuals[1], ...readableManuals]
+  .filter(Boolean).map(document => [document.manual_key, document])).values()].slice(0, 3);
+const manualCopy = {
+  'zh-CN': { title:'说明书库', description:'从旧物到新产品，按型号、药名和规格查找说明书原文。', action:'进入说明书库', language:'' },
+  en: { title:'Manual library', description:'Find original product and medicine manuals by model, medicine name or strength.', action:'Browse the library', language:'Chinese-language collection' },
+  th: { title:'คลังคู่มือ', description:'ค้นหาคู่มือสินค้าและเอกสารกำกับยาตามรุ่น ชื่อยา หรือความแรง', action:'เปิดคลังคู่มือ', language:'เอกสารภาษาจีน' },
+  ja: { title:'説明書ライブラリ', description:'古い品物から新しい製品まで。型番や医薬品名・規格から説明書の原文を探せます。', action:'説明書を探す', language:'中国語の資料' },
+  ko: { title:'설명서 자료실', description:'오래된 물건부터 새 제품까지, 모델명이나 의약품명·함량으로 원문 설명서를 찾아보세요.', action:'설명서 찾아보기', language:'중국어 자료' },
+  'zh-Hant': { title:'說明書庫', description:'從舊物到新產品，按型號、藥名和規格查找說明書原文。', action:'進入說明書庫', language:'簡體中文資料' },
+}[locale];
 ---
 
 <div class="editorial-home" data-home-editorial="warm">
@@ -92,6 +108,24 @@ const pendingCategories = categories.filter(category => category.count === 0);
       })}
     </ul> : <p class="empty-albums">{t('暂时没有可公开的相册，其他档案仍可逐件浏览。', locale)}</p>}
   </section>
+
+  {manualsCatalog.documents.some(document => document.available) && <section class:list={['manual-column', { 'manual-column--text-only': !manualCovers.length }]} data-home-manuals aria-labelledby="home-manuals-heading">
+    <div class="manual-column-intro">
+      <h2 id="home-manuals-heading">{manualCopy.title}</h2>
+      <p>{manualCopy.description}</p>
+      {manualCopy.language && <small>{manualCopy.language}</small>}
+      <a class="editorial-link" href="/manuals/">{manualCopy.action} <span aria-hidden="true">→</span></a>
+    </div>
+    {manualCovers.length > 0 && <ul class="manual-column-covers">
+      {manualCovers.map(document => {
+        const image = getResponsiveImage(document.pages[0].src);
+        return <li><a href={`/manuals/${document.manual_key}/`}>
+          <figure><img src={image.src} srcset={image.srcset} sizes="(max-width: 760px) 28vw, 190px" alt="" width={image.width} height={image.height} loading="lazy" decoding="async" /></figure>
+          <span>{document.title}</span>
+        </a></li>;
+      })}
+    </ul>}
+  </section>}
 
   <nav class="collection" data-home-category-nav aria-labelledby="home-collection-heading">
     <header class="section-heading"><div><h2 id="home-collection-heading">{copy.collection}</h2><p>{copy.collectionIntro}</p></div><button class="random-record-link editorial-link" type="button" data-random-record-button>{copy.random}</button></header>
@@ -247,6 +281,70 @@ const pendingCategories = categories.filter(category => category.count === 0);
     padding-top: 34px;
     border-top: 1px solid var(--editorial-line);
   }
+  .manual-column {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,2fr);
+    gap: 40px;
+    align-items: center;
+    margin-top: 54px;
+    padding: 34px 0;
+    border-top: 1px solid var(--editorial-line);
+    border-bottom: 1px solid var(--editorial-line);
+  }
+  .manual-column--text-only { grid-template-columns: minmax(0,1fr); }
+  .manual-column-intro { min-width: 0; }
+  .manual-column-intro p {
+    margin: 15px 0 20px;
+    max-width: 23em;
+    color: var(--editorial-muted);
+    font-size: 1rem;
+    line-height: 1.9;
+  }
+  .manual-column-intro small {
+    display: block;
+    margin-bottom: 14px;
+    color: var(--editorial-muted);
+    font: .8125rem/1.7 var(--site-ui-font);
+  }
+  .manual-column-covers {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .manual-column-covers li { min-width: 0; }
+  .manual-column-covers a {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+  .manual-column-covers figure {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 215px;
+    margin: 0 0 13px;
+    padding: 12px;
+    background: #f0ece3;
+  }
+  .manual-column-covers img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .manual-column-covers a>span {
+    display: block;
+    font: .8125rem/1.8 var(--site-ui-font);
+    overflow-wrap: anywhere;
+  }
+  .manual-column-covers a:hover>span,.manual-column-covers a:focus-visible>span {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .manual-column+.collection { border-top: 0; margin-top: 0; }
   .section-heading {
     display: flex;
     justify-content: space-between;
@@ -432,6 +530,16 @@ const pendingCategories = categories.filter(category => category.count === 0);
     }
   }
   @media (max-width:760px) {
+    .manual-column {
+      grid-template-columns: minmax(0,1fr);
+      gap: 26px;
+      margin-top: 35px;
+      padding: 27px 0;
+    }
+    .manual-column-intro p { margin: 12px 0 15px; }
+    .manual-column-covers { gap: 12px; }
+    .manual-column-covers figure { height: 140px; padding: 7px; margin-bottom: 10px; }
+    .manual-column-covers a>span { font-size: .75rem; }
     .feature {
       display: flex;
       flex-direction: column;

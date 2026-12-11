@@ -22,6 +22,10 @@ if(root){
       }
       control.value=query[name]??'';
     }
+    for(const link of root!.querySelectorAll<HTMLAnchorElement>('[data-manual-category]')){
+      if((link.dataset.manualCategory??'')===(query.category??''))link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
     const extra=['kind','region','era','complete','access'].some(k=>query[k]);
     if(extra)(form.querySelector('details') as HTMLDetailsElement).open=true;
   }
@@ -30,6 +34,8 @@ if(root){
     const article=node('article','','manual-model'+(unavailable?' manual-model--unavailable':''));const medicine=group.medicine;
     const mark=node('div','','manual-model-mark');mark.setAttribute('aria-hidden','true');
     const body=node('div','','manual-model-body'),heading=node('h3');
+    const coverDocument=group.documents.find((d:any)=>config.previews?.[d.manual_key]);
+    const cover=coverDocument&&config.previews[coverDocument.manual_key];
     let description;
     if(medicine){
       article.dataset.manualMedicine=medicine.medicine_key;
@@ -50,11 +56,21 @@ if(root){
     for(const d of group.documents){
       const row=node('li'),link=document.createElement('a');link.className='manual-document-link';link.dataset.manualLink='';link.dataset.manualKey=d.manual_key;
       link.href=`/manuals/${encodeURIComponent(d.manual_key)}/?return=${encodeURIComponent(currentListUrl())}`;
-      const way=unavailable?'来源暂不可用':d.has_reader?'站内阅读 →':'官网查看 ↗';
-      link.append(node('span',`${d.languages.map((l:string)=>manualLanguages[l]).join('／')} · ${manualKinds[d.document_kind]} · ${d.edition_display}`),node('small',way+(d.completeness==='incomplete'?' · 有缺页':'')));
+      const pageCount=config.previews?.[d.manual_key]?.pageCount;
+      const way=unavailable?'来源暂不可用':d.has_reader?(pageCount?'阅读原文 · '+pageCount+' 张 →':'阅读原文 →'):'官网查看 ↗';
+      const completeness=d.completeness==='incomplete'?' · 有缺页':d.completeness==='unverified'?' · 完整程度待核':'';
+      link.append(node('span',d.title,'manual-document-title'),node('span',`${d.languages.map((l:string)=>manualLanguages[l]).join('／')} · ${manualKinds[d.document_kind]} · ${d.edition_display}`,'manual-document-version'),node('small',way+completeness));
       row.append(link);list.append(row);
     }
-    body.append(list);article.append(mark,body);return article;
+    if(cover){
+      const coverLink=document.createElement('a'),image=document.createElement('img');
+      coverLink.className='manual-model-cover';coverLink.href=`/manuals/${encodeURIComponent(coverDocument.manual_key)}/?return=${encodeURIComponent(currentListUrl())}`;
+      coverLink.setAttribute('aria-label','阅读'+coverDocument.title);coverLink.dataset.manualLink='';coverLink.dataset.manualKey=coverDocument.manual_key;
+      image.src=cover.src;if(cover.srcset)image.srcset=cover.srcset;
+      image.width=cover.width;image.height=cover.height;image.sizes='(max-width:600px) 84px, 120px';image.alt='说明书扫描封面';image.loading='lazy';image.decoding='async';
+      coverLink.append(image);article.append(coverLink);
+    }else article.append(mark);
+    body.append(list);article.append(body);return article;
   }
   function restorePosition(){
     try{const raw=sessionStorage.getItem('ljm-manuals-return');if(!raw)return;const saved=JSON.parse(raw);if(saved.url===location.pathname+location.search&&Date.now()-saved.at<1800000&&Number.isFinite(saved.scroll)){requestAnimationFrame(()=>window.scrollTo({top:Math.max(0,Math.min(saved.scroll,document.documentElement.scrollHeight)),behavior:'instant'}));sessionStorage.removeItem('ljm-manuals-return');}}catch{/*浏览器禁用存储时仍可查询*/}
@@ -62,9 +78,9 @@ if(root){
   function render(){
     if(!catalog)return;
     const found=searchManualCatalog(catalog,query),fragment=document.createDocumentFragment();
-    const header=node('header','','manual-results-heading'),count=node('p',manualCountLabel(found));count.setAttribute('role','status');count.setAttribute('aria-live','polite');header.append(node('h2',query.q?'查询结果':'可用资料'),count);fragment.append(header);
+    const header=node('header','','manual-results-heading'),count=node('p',manualCountLabel(found));count.setAttribute('role','status');count.setAttribute('aria-live','polite');header.append(node('h2',query.q?'查询结果':'收录说明书'),count);fragment.append(header);
     if(found.hasModelQuery&&!found.hasExact&&found.modelCount&&!found.medicineCount)fragment.append(node('p','暂未找到准确型号，以下是相关资料，请核对完整型号。','manual-notice'));
-    if(found.groups.length)for(const group of found.groups)fragment.append(groupElement(group));
+    if(found.groups.length){const grid=node('div','','manual-results-grid');for(const group of found.groups)grid.append(groupElement(group));fragment.append(grid);}
     else {
       const empty=node('div','','manual-empty');
       const anyConditions=fields.some(k=>query[k]);
@@ -76,7 +92,7 @@ if(root){
     if(found.unavailable.length){const section=node('section','','manual-unavailable');section.append(node('h2','来源暂不可用'),node('p','下列资料暂时没有可用的阅读入口，不计入上方可用数量。'));for(const group of found.unavailable)section.append(groupElement(group,true));fragment.append(section);}
     results.replaceChildren(fragment);results.hidden=false;error.hidden=true;status.textContent='';restorePosition();
   }
-  function update(push=true){readControls();const url=currentListUrl();if(url!==location.pathname+location.search)history[push?'pushState':'replaceState'](history.state,'',url);if(catalog)render();else void load();}
+  function update(push=true){readControls();syncControls();const url=currentListUrl();if(url!==location.pathname+location.search)history[push?'pushState':'replaceState'](history.state,'',url);if(catalog)render();else void load();}
   async function load(){
     if(pending)return pending;
     pending=(async()=>{
@@ -93,7 +109,8 @@ if(root){
   function clear(){query=readManualQuery('');syncControls();update();}
   form.addEventListener('submit',event=>{event.preventDefault();update();});
   form.querySelectorAll('select').forEach(control=>control.addEventListener('change',()=>update()));
-  root.addEventListener('click',event=>{const target=(event.target as HTMLElement).closest<HTMLElement>('[data-manual-clear],[data-manual-retry],[data-manual-link],[data-manual-contact]');if(!target)return;
+  root.addEventListener('click',event=>{const target=(event.target as HTMLElement).closest<HTMLElement>('[data-manual-clear],[data-manual-retry],[data-manual-link],[data-manual-contact],[data-manual-category]');if(!target)return;
+    if(target.hasAttribute('data-manual-category')){event.preventDefault();readControls();query.category=target.dataset.manualCategory??'';syncControls();update();}
     if(target.hasAttribute('data-manual-clear'))clear();
     if(target.hasAttribute('data-manual-retry'))void load();
     if(target.hasAttribute('data-manual-contact'))document.querySelector<HTMLButtonElement>('[data-contact-launcher]')?.click();

@@ -262,7 +262,7 @@ function appendMedicineGroups(catalog, query, groups, unavailable) {
       medicine.strength,medicine.approval_number,medicine.package_spec,...medicine.companies.map(c=>c.name)].join(' ');
     const matches = (versions.get(medicine.medicine_key) ?? []).filter(doc => {
       const fields = normalizeManualText([identity,doc.edition_display,doc.revision_date_text,doc.approval_date_text,
-        doc.region_display,...doc.languages.map(l=>manualLanguages[l]),...doc.keywords].join(' '));
+        doc.region_display,...doc.languages.map(l=>manualLanguages[l]),doc.title,doc.summary,...doc.keywords].join(' '));
       return patterns.every(pattern=>pattern.test(fields));
     }).sort((a,b)=>(b.edition_date||'').localeCompare(a.edition_date||'') ||
       a.edition_display.localeCompare(b.edition_display,'zh-CN',{numeric:true}) || a.manual_key.localeCompare(b.manual_key));
