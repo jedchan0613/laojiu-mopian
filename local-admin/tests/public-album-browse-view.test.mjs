@@ -259,3 +259,31 @@ test('展示数据生成不修改输入，包括公开图片数组与未公开�
   assert.deepEqual(items, original);
   assert.deepEqual(createAlbumBrowseViews(items, 'zh-CN')[0].memberIds, ['A1', 'P1', 'P2']);
 });
+
+test('珠海专题归集公开照片且不覆盖原有实体相册', () => {
+  const groups = createAlbumBrowseViews([
+    record('LJM-20260808-PHO-002', 'PHO', {album_id: ''}, {tags: ['珠海']}),
+    record('LJM-20260910-PHO-001', 'PHO', {album_id: ''}, {tags: ['珠海']}),
+    record('IN-A-PHYSICAL-ALBUM', 'PHO', {album_id: '另一册'}, {tags: ['珠海']}),
+    record('PRIVATE', 'PHO', {album_id: '', privacy_level: 'Y'}, {tags: ['珠海']}),
+    record('LETTER', 'LET', {album_id: ''}, {tags: ['珠海']}),
+  ], 'zh-CN');
+  const view = groups.find((x) => x.title === '珠海旧影');
+  assert.equal(view.isCurated, true);
+  assert.equal(view.hasAlbumRecord, false);
+  assert.deepEqual(view.memberIds, ['LJM-20260808-PHO-002', 'LJM-20260910-PHO-001']);
+  assert.deepEqual(groups.find((x) => x.title === '相册 另一册').memberIds, ['IN-A-PHYSICAL-ALBUM']);
+});
+
+test('圣诞专题跳过不公开的条目，不把明信片当作信件或实物相册', () => {
+  const [view] = createAlbumBrowseViews([
+    record('LJM-20260910-PST-001', 'PST'),
+    record('LJM-20260910-PST-003', 'PST'),
+    record('LJM-20261011-PST-036', 'PST', {use_status: 'U2'}),
+  ], 'zh-CN');
+  assert.equal(view.title, '寄来的圣诞祝福');
+  assert.equal(view.isLetterCollection, false);
+  assert.equal(view.hasAlbumRecord, false);
+  assert.equal(view.isCurated, true);
+  assert.deepEqual(view.memberIds, ['LJM-20260910-PST-001', 'LJM-20260910-PST-003']);
+});

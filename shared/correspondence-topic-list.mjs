@@ -12,6 +12,16 @@ export const mingAdditionalMemberIds = [
 
 export const correspondenceTopics = [
   {
+    id: 'LJM-CUR-CHRISTMAS-CARDS',
+    title: '寄来的圣诞祝福',
+    description: '雪人、飞起来送礼的圣诞老人，还有蓝瓶旁的细花。三件卡片都写着圣诞问候，只按节日归集，不代表同一收寄人或同一批来信。',
+    memberIds: [
+      'LJM-20260910-PST-001',
+      'LJM-20260910-PST-003',
+      'LJM-20261011-PST-036',
+    ],
+  },
+  {
     id: 'LJM-CUR-LETTERS-BEFORE-REUNION',
     title: '留半页，等你回来',
     description: '五本电影书的书名，一句听英语广播的叮嘱，都写给了同一个称呼。写到重逢，有一封偏偏留了半页空白。翻过另一张信纸，背面又添了几行英文。本辑也收有残页，现存页数与缺失情况见各件档案。',

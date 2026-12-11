@@ -19,6 +19,12 @@ export interface AlbumGroup {
 // 照片主题选览与信件选览同理：按已公开标签归集，不代表另有一件实物相册。
 export const curatedPhotoAlbums = [
   {
+    id: 'LJM-CUR-ZHUHAI-VIEWS',
+    tag: '珠海',
+    title: '珠海旧影',
+    description: '一件是1983年珠海宾馆门前的合影，另一件是1989年的五幅珠海旧影。本辑按地点选览；两件档案各自保留，不是同一本实物相册。',
+  },
+  {
     id: 'LJM-CUR-SHANGHAI-VIEWS',
     tag: '上海旧影',
     title: '上海旧影',
