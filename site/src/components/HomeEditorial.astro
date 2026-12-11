@@ -118,7 +118,7 @@ const manualCopy = {
     </div>
     {manualCovers.length > 0 && <ul class="manual-column-covers">
       {manualCovers.map(document => {
-        const image = getResponsiveImage(document.pages[0].src);
+        const image = document.pages[0];
         return <li><a href={`/manuals/${document.manual_key}/`}>
           <figure><img src={image.src} srcset={image.srcset} sizes="(max-width: 760px) 28vw, 190px" alt="" width={image.width} height={image.height} loading="lazy" decoding="async" /></figure>
           <span>{document.title}</span>
