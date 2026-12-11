@@ -32,7 +32,7 @@ export function rewriteMergeReferences(record,primaryId,secondaryId){
 export function createArchiveMergeExecution({
   directory,archiveDirectory,draftDirectory,inboxDirectory,siteDirectory,sharedDirectory,historyDirectory,
   translationDirectory,submissionDirectory,likesFile,planner,readRecords,accounts,
-  validateRecord=async()=>[],normalizeRecord=record=>record,validateImage,buildCandidate,
+  validateRecord=async()=>[],normalizeRecord=record=>record,normalizePublicRecord=normalizeRecord,validateImage,buildCandidate,
   afterPhase=async()=>{},now=()=>new Date(),reviewTtl=30*60*1000,publication=null,
 }){
   const reviews=new Map();
@@ -185,7 +185,11 @@ export function createArchiveMergeExecution({
       for(const relative of Object.keys(await tree(root)))if(!isPublic||group==='archive'&&!keep.has(relative))await fs.unlink(relativeFile(root,relative));
       // 响应式生成器根据正式源图清理主件不再需要的尺寸副本。
     }
-    const source=archiveSourceForRecords(review.proposed.records);
+    // 与常规公开导出保持一致：全站派生字段需重新归一化；只处理克隆，不能改写正式记录或合并快照。
+    // 撤销发布同样复用此阶段；公开投影回调与主件的严格写入校验分开。
+    const publicRecords=[];
+    for(const record of review.proposed.records.filter(publicRecord))publicRecords.push(await normalizePublicRecord(structuredClone(record)));
+    const source=archiveSourceForRecords(publicRecords);
     await writeVersionedFile(site,'src/data/archive.ts',Buffer.from(source));
     let projection={schema_version:1,aliases:{}};
     if(await exists(path.join(site,'src/data/archive-merge-aliases.json')))projection=await readJson(site,'src/data/archive-merge-aliases.json');

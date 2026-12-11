@@ -1228,6 +1228,12 @@ const applyCollectionCode = (record, collectionCodeRules, codeDictionary) => {
 	return record;
 };
 
+// 正式JSON与公开派生数据分开：沿用已有导出口径，不因旧记录的待核缺项阻断无关维护。
+const normalizePublicArchiveRecord = (record, fieldRouting, commonFields, collectionCodeRules, codeDictionary) => {
+	normalizeSharedCoreFields(record, fieldRouting, commonFields);
+	return applyCollectionCode(record, collectionCodeRules, codeDictionary);
+};
+
 const loadCollectionCodeStandards = async () => Promise.all([
 	readJson(path.join(standardsDirectory, 'collection-code-rules.json')),
 	readJson(path.join(standardsDirectory, 'code-dictionary.json')),
@@ -2125,8 +2131,7 @@ const loadPublicTranslationRecords = async () => {
 		)
 		.map((record) => {
 			const normalizedRecord = structuredClone(record);
-			normalizeSharedCoreFields(normalizedRecord, fieldRouting, commonFields);
-			return applyCollectionCode(normalizedRecord, collectionCodeRules, codeDictionary);
+			return normalizePublicArchiveRecord(normalizedRecord, fieldRouting, commonFields, collectionCodeRules, codeDictionary);
 		})
 		.sort((left, right) => (left.core.item_id ?? '').localeCompare(right.core.item_id ?? ''));
 	await submissionStore.prepareManualPublication(records);
@@ -2894,6 +2899,10 @@ const mergeExecution = mergeEnabled && !process.argv.includes('--check-config') 
 	accounts: mergeAccounts,
 	publication: mergeOnlineEnabled ? createMergePublication({ siteDirectory, releasesDirectory: publicReleasesDirectory, liveLink: publicLiveLink, applicationLink: projectRoot,preparePublication:preparePublicReleaseGuard }) : null,
 	validateImage: createMergeImageValidator(siteDirectory), buildCandidate: buildMergeCandidate,
+	normalizePublicRecord: async record => {
+		const { standards } = await getAdminStandards();
+		return normalizePublicArchiveRecord(record, standards.fieldRouting, standards.commonFields, standards.collectionCodeRules, standards.codeDictionary);
+	},
 	normalizeRecord: async record => {
 		const { standards } = await getAdminStandards();
 		if (normalizeSharedCoreFields(record, standards.fieldRouting, standards.commonFields).length) throw new RequestError('共享字段仍有冲突，须先处理。');
