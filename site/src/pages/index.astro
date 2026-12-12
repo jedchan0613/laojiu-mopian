@@ -1,6 +1,8 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HomeEditorial from '../components/HomeEditorial.astro';
+import ManualLibraryLink from '../components/ManualLibraryLink.astro';
+import { manualsCatalog } from '../data/manuals-catalog';
 import { t, getLocale } from '../i18n/ui';
 import { serializeHtmlJson } from '../../../shared/html-json.mjs';
 import { discoverableArchiveItems } from '../data/archive-discovery';
@@ -38,6 +40,7 @@ const randomRecordIds = publishedViews.map(view => view.id);
       </header>
       <ul class="view-history-list" data-view-history-list></ul>
     </section>
+    {manualsCatalog.documents.some(document => document.available) && <ManualLibraryLink locale={locale} placement="home" />}
   </div>
   <script type="application/json" id="random-record-index" set:html={serializeHtmlJson(randomRecordIds)} />
   <script>

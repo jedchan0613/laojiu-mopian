@@ -1,0 +1,101 @@
+---
+import type { Locale } from '../i18n/ui';
+
+interface Props {
+  locale: Locale;
+  placement: 'menu' | 'home';
+  current?: boolean;
+}
+
+const { locale, placement, current = false } = Astro.props;
+const onHome = placement === 'home';
+const copy = {
+  'zh-CN': { name: '说明书库', hint: '按产品型号、药名或规格查找说明书', action: '进入专栏' },
+  'zh-Hant': { name: '說明書庫', hint: '依產品型號、藥名或規格查找說明書（簡體中文）', action: '進入專欄' },
+  en: { name: 'Manual library', hint: 'Search by product model, medicine name or strength (in Chinese)', action: 'Browse' },
+  th: { name: 'คลังคู่มือ', hint: 'ค้นหาตามรุ่นสินค้า ชื่อยา หรือความแรงของยา (ภาษาจีน)', action: 'เปิดคลัง' },
+  ja: { name: '説明書ライブラリ', hint: '型番・医薬品名・規格から説明書を検索（中国語）', action: '一覧へ' },
+  ko: { name: '설명서 자료실', hint: '제품 모델명, 의약품명 또는 함량으로 검색 (중국어)', action: '둘러보기' },
+}[locale];
+---
+
+<a href="/manuals/" class:list={['library-link', { 'library-strip': onHome }]}
+  data-home-manuals={onHome || undefined} aria-current={current ? 'page' : undefined}
+  title={onHome ? undefined : copy.hint}>
+  <svg class="library-mark" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false">
+    <path fill-rule="evenodd" d="M1 4.2Q6.3 2.9 11.2 5.6V21Q6.3 18.3 1 19.6ZM3.6 8.2Q6.4 8 8.9 9V7.6Q6.4 6.6 3.6 6.8ZM3.6 11.6Q6.4 11.4 8.9 12.4V11Q6.4 10 3.6 10.2Z"/>
+    <path d="M12.8 5.6Q14.5 4.6 16 4.3V12l2.2-1.8 2.2 1.8V3.8L23 4.2V19.6Q17.7 18.3 12.8 21Z"/>
+  </svg>
+  <span class="library-name">{copy.name}</span>
+  {onHome && <span class="library-hint">{copy.hint}</span>}
+  {onHome && <span class="library-action">{copy.action}<span aria-hidden="true">→</span></span>}
+</a>
+
+<style>
+  .library-link {
+    gap: .45em;
+  }
+  .library-mark {
+    display: block;
+    flex: none;
+    width: 1.45em;
+    height: 1.45em;
+    color: var(--site-accent);
+  }
+  .library-strip {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    align-items: center;
+    gap: 10px;
+    margin-top: 44px;
+    padding: 18px 0;
+    border-top: 1px solid #dcd5c9;
+    font: .875rem/1.6 var(--site-ui-font);
+    text-decoration: none;
+    color: var(--site-ink);
+  }
+  .library-strip .library-mark {
+    width: 26px;
+    height: 26px;
+  }
+  .library-strip .library-name {
+    font: 600 1.125rem/1.5 var(--site-text-font);
+    letter-spacing: .04em;
+  }
+  .library-hint {
+    margin-left: 10px;
+    padding-left: 20px;
+    border-left: 1px solid #dcd5c9;
+    color: #70685e;
+  }
+  .library-action {
+    display: inline-flex;
+    gap: .45em;
+    align-items: center;
+    color: var(--site-accent);
+  }
+  .library-strip:is(:hover,:focus-visible) .library-name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: .25em;
+  }
+  @media (max-width: 760px) {
+    .library-strip {
+      grid-template-columns: auto 1fr auto;
+      gap: 4px 8px;
+      margin-top: 32px;
+      padding: 15px 0;
+      font-size: .8125rem;
+    }
+    .library-strip .library-name {
+      font-size: 1rem;
+    }
+    .library-hint {
+      grid-column: 2 / -1;
+      grid-row: 2;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+  }
+</style>
