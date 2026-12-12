@@ -14,7 +14,7 @@ const modelsByKey=new Map(manualsCatalog.models.map(model=>[model.model_key,mode
 const medicineKeys=manualMedicineKeys(manual,modelsByKey);
 const medicines=medicineKeys.map((key:string)=>manualsCatalog.medicines?.find(m=>m.medicine_key===key)!);
 const isMedicine=medicines.length>0;
-const subject=isMedicine?'药品说明书':brand?.name+' · '+model?.model_text;
+const subject=isMedicine?'药品说明书':models.length>1?'产品使用说明书':brand?.name+' · '+model?.model_text;
 const related=manualsCatalog.documents.filter(d=>d.available&&d.manual_key!==manual.manual_key&&(
   isMedicine && manualMedicineKeys(d,modelsByKey).some(key=>medicineKeys.includes(key)) ||
   d.model_keys.some((key:string)=>manual.model_keys.includes(key))));

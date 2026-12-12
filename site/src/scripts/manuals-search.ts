@@ -1,5 +1,5 @@
-import {readManualQuery,manualQueryString,searchManualCatalog,validateManualSearchIndex,manualKinds,manualLanguages,manualCountLabel,medicineDescription,medicineName} from '../../../shared/manual-catalog.mjs';
-import {manualBrandPath} from '../../../shared/manual-browse.mjs';
+import {readManualQuery,manualQueryString,searchManualCatalog,validateManualSearchIndex,manualKinds,manualLanguages,manualCountLabel,medicineName} from '../../../shared/manual-catalog.mjs';
+import {manualBrandPath,manualResultCards} from '../../../shared/manual-browse.mjs';
 
 const root=document.querySelector<HTMLElement>('[data-manual-search]');
 if(root){
@@ -36,22 +36,22 @@ if(root){
     const body=node('div','','manual-model-body'),heading=node('h3');
     const coverDocument=group.documents.find((d:any)=>config.previews?.[d.manual_key]);
     const cover=coverDocument&&config.previews[coverDocument.manual_key];
-    let description;
     if(medicine){
       article.dataset.manualMedicine=medicine.medicine_key;
       mark.append(node('span','药品'),node('small',medicine.dosage_form));
-      heading.textContent=medicineName(medicine);
-      description=medicineDescription(medicine);
+      heading.textContent=group.medicines.map(medicineName).join(' / ');
     }else{
       article.dataset.manualModel=group.model.model_key;
       mark.append(node('span','说明'),node('small',group.model.model_text));
-      const brandLink=node('a',group.brand.name,'manual-brand-link') as HTMLAnchorElement;
-      brandLink.href=manualBrandPath(group.brand.brand_key);
-      heading.append(brandLink,document.createTextNode(' '),node('span',group.model.model_text,'manual-model-code'));
-      description=[group.model.product_name,group.model.product_era_display].filter(Boolean).join(' · ');
+      for(const {brand,code} of group.products){
+        const brandLink=node('a',brand.name,'manual-brand-link') as HTMLAnchorElement;
+        brandLink.href=manualBrandPath(brand.brand_key);
+        if(heading.childNodes.length)heading.append('、');
+        heading.append(brandLink,' ',node('span',code,'manual-model-code'));
+      }
     }
     if(matchLabels[group.matchKind])heading.append(document.createTextNode(' '),node('span',matchLabels[group.matchKind],'manual-match'));
-    body.append(heading,node('p',[description,group.documents.length+' 份'+(unavailable?'暂不可用':'可用')+'文档'].filter(Boolean).join(' · '),'manual-model-meta'));
+    body.append(heading,node('p',group.meta,'manual-model-meta'));
     const list=node('ul','','manual-documents');
     for(const d of group.documents){
       const row=node('li'),link=document.createElement('a');link.className='manual-document-link';link.dataset.manualLink='';link.dataset.manualKey=d.manual_key;
@@ -80,7 +80,7 @@ if(root){
     const found=searchManualCatalog(catalog,query),fragment=document.createDocumentFragment();
     const header=node('header','','manual-results-heading'),count=node('p',manualCountLabel(found));count.setAttribute('role','status');count.setAttribute('aria-live','polite');header.append(node('h2',query.q?'查询结果':'收录说明书'),count);fragment.append(header);
     if(found.hasModelQuery&&!found.hasExact&&found.modelCount&&!found.medicineCount)fragment.append(node('p','暂未找到准确型号，以下是相关资料，请核对完整型号。','manual-notice'));
-    if(found.groups.length){const grid=node('div','','manual-results-grid');for(const group of found.groups)grid.append(groupElement(group));fragment.append(grid);}
+    if(found.groups.length){const grid=node('div','','manual-results-grid');for(const group of manualResultCards(found.groups))grid.append(groupElement(group));fragment.append(grid);}
     else {
       const empty=node('div','','manual-empty');
       const anyConditions=fields.some(k=>query[k]);
@@ -89,7 +89,7 @@ if(root){
       if(anyConditions){const clear=node('button','清空条件','manual-text-button') as HTMLButtonElement;clear.type='button';clear.dataset.manualClear='';empty.append(document.createTextNode('　'),clear);}
       fragment.append(empty);
     }
-    if(found.unavailable.length){const section=node('section','','manual-unavailable');section.append(node('h2','来源暂不可用'),node('p','下列资料暂时没有可用的阅读入口，不计入上方可用数量。'));for(const group of found.unavailable)section.append(groupElement(group,true));fragment.append(section);}
+    if(found.unavailable.length){const section=node('section','','manual-unavailable');section.append(node('h2','来源暂不可用'),node('p','下列资料暂时没有可用的阅读入口，不计入上方可用数量。'));for(const group of manualResultCards(found.unavailable,true))section.append(groupElement(group,true));fragment.append(section);}
     results.replaceChildren(fragment);results.hidden=false;error.hidden=true;status.textContent='';restorePosition();
   }
   function update(push=true){readControls();syncControls();const url=currentListUrl();if(url!==location.pathname+location.search)history[push?'pushState':'replaceState'](history.state,'',url);if(catalog)render();else void load();}

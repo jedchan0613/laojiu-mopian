@@ -4,6 +4,7 @@ import ManualModelGroup from '../../components/ManualModelGroup.astro';
 import ManualsNavigation from '../../components/ManualsNavigation.astro';
 import {manualsCatalog,manualsDemo,manualsSearchUrl,manualsSearchVersion,manualsChineseOnly,manualsPreviews,manualsBrowse} from '../../data/manuals-catalog';
 import {manualCategories,manualLanguages,manualKinds,manualCompleteness,manualCountLabel,searchManualCatalog} from '../../../../shared/manual-catalog.mjs';
+import {manualResultCards} from '../../../../shared/manual-browse.mjs';
 import {serializeHtmlJson} from '../../../../shared/html-json.mjs';
 import '../../styles/manuals.css';
 const initial=searchManualCatalog(manualsCatalog,{});
@@ -41,8 +42,8 @@ const eras=[...new Set(manualsCatalog.models.map(m=>m.product_era_display).filte
     <section class="manual-load-error" id="manual-load-error" role="alert" hidden><h2>查询暂时没有加载完成</h2><p>关键词和筛选条件已保留，请重新加载。当前状态不能用来判断是否收录了该型号。</p><button class="ui-action ui-action--secondary" type="button" data-manual-retry>重试查询</button></section>
     <section id="manual-results" aria-label="说明书查询结果">
       <header class="manual-results-heading"><h2>收录说明书</h2><p role="status" aria-live="polite">{manualCountLabel(initial)}</p></header>
-      {initial.groups.length?<div class="manual-results-grid">{initial.groups.map(group=><ManualModelGroup group={group}/>)}</div>:<div class="manual-empty"><h3>说明书资料正在整理</h3><p>您可以查看查找方法，或提供药名、规格或完整型号等线索。</p><a href="/manuals/help/">查看查找方法 →</a></div>}
-      {initial.unavailable.length>0&&<section class="manual-unavailable"><h2>来源暂不可用</h2><p>下列资料暂时没有可用的阅读入口，不计入上方可用数量。</p>{initial.unavailable.map(group=><ManualModelGroup group={group} unavailable/>)}</section>}
+      {initial.groups.length?<div class="manual-results-grid">{manualResultCards(initial.groups).map(group=><ManualModelGroup group={group}/>)}</div>:<div class="manual-empty"><h3>说明书资料正在整理</h3><p>您可以查看查找方法，或提供药名、规格或完整型号等线索。</p><a href="/manuals/help/">查看查找方法 →</a></div>}
+      {initial.unavailable.length>0&&<section class="manual-unavailable"><h2>来源暂不可用</h2><p>下列资料暂时没有可用的阅读入口，不计入上方可用数量。</p>{manualResultCards(initial.unavailable,true).map(group=><ManualModelGroup group={group} unavailable/>)}</section>}
     </section>
     <div class="manual-contribute"><p>没找到需要的说明书？</p><button type="button" class="manual-text-button" data-manual-contact>请帮我找</button><a href="/manuals/contribute/">提供说明书线索</a></div>
     <script type="application/json" id="manual-search-config" set:html={serializeHtmlJson({url:manualsSearchUrl,version:manualsSearchVersion,demo:manualsDemo,previews:manualsPreviews})}/>

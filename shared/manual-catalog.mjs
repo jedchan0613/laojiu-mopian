@@ -204,7 +204,7 @@ export function safeManualReturn(value) {
     const brand=/^\/manuals\/brands\/((?:demo-)?brand-[a-z0-9]+(?:-[a-z0-9]+)*)\/$/.exec(url.pathname);
     const category=/^\/manuals\/categories\/([a-z0-9-]+)\/$/.exec(url.pathname);
     if((brand&&brand[1].length<=80)||(category&&Object.hasOwn(manualCategories,category[1]))){
-      const anchor=/^#(?:unavailable-)?(?:demo-)?(?:model|medicine)-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.hash)&&url.hash.length<=100?url.hash:'';
+      const anchor=/^#(?:unavailable-)?(?:demo-)?(?:model|medicine|manual)-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.hash)&&url.hash.length<=100?url.hash:'';
       return url.pathname+anchor;
     }
     return '/manuals/';
@@ -274,11 +274,8 @@ function appendMedicineGroups(catalog, query, groups, unavailable) {
 }
 
 export function manualCountLabel(found) {
-  const parts=[];
-  if (found.modelCount || !found.medicineCount) parts.push(found.modelCount+' 个型号');
-  if (found.medicineCount) parts.push(found.medicineCount+' 条药品');
-  parts.push(found.documentCount+' 份独立文档版本');
-  return parts.join(' · ');
+  if(found.medicineCount&&!found.modelCount)return found.medicineCount+' 条药品 · '+found.documentCount+' 份独立文档版本';
+  return found.documentCount+' 份说明书';
 }
 
 export function searchManualCatalog(catalog,query={}) {

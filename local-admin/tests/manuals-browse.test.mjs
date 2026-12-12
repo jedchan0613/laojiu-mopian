@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import {projectManualCatalog,manualSearchProjection,safeManualReturn} from '../../shared/manual-catalog.mjs';
-import {buildManualBrowse,manualBrandPath,manualCategoryPath,manualModelAnchor} from '../../shared/manual-browse.mjs';
+import {projectManualCatalog,manualSearchProjection,safeManualReturn,searchManualCatalog,manualCountLabel} from '../../shared/manual-catalog.mjs';
+import {buildManualBrowse,manualBrandPath,manualCategoryPath,manualModelAnchor,manualResultCards} from '../../shared/manual-browse.mjs';
 
 const raw=JSON.parse(await fs.readFile(new URL('../../samples/manuals-demo/catalog.json',import.meta.url),'utf8'));
 const catalog=()=>projectManualCatalog(structuredClone(raw),[],{allowDemo:true});
@@ -36,4 +36,51 @@ test('从详情返回品牌、品类和原型号位置，过滤额外参数与�
   assert.equal(safeManualReturn('/manuals/categories/tools/#unavailable-model-test'),'/manuals/categories/tools/#unavailable-model-test');
   assert.equal(safeManualReturn('/manuals/brands/brand-test/#main-content'),'/manuals/brands/brand-test/');
   for(const route of ['/manuals/brands/','/manuals/categories/unknown/','/manuals/brands/brand-test/../../admin/','/manuals/brands/brand-test%2f..%2f/','//evil.example/manuals/brands/brand-test/','/manuals/brands/brand-test/\\private'])assert.equal(safeManualReturn(route),'/manuals/');
+});
+
+test('共用文档只列一次，专用版按适用对象分开，两个型号和原有返回位置都有效',()=>{
+  for(const source of [catalog(),manualSearchProjection(catalog())]){
+    const found=searchManualCatalog(source,{category:'home-appliances'});
+    const cards=manualResultCards(found.groups);
+    const docs=cards.flatMap(card=>card.documents.map(d=>d.manual_key));
+    assert.equal(docs.length,found.documentCount);
+    assert.equal(new Set(docs).size,docs.length);
+    const shared=cards.find(c=>c.documents.some(d=>d.manual_key==='demo-manual-002'));
+    assert.deepEqual(shared.documents.map(d=>d.manual_key),['demo-manual-002']);
+    assert.equal(shared.products[0].code,'EX-RC100 / EX-RC200');
+    assert.match(shared.meta,/1 份说明书/);
+    assert.equal(manualCountLabel(found),found.documentCount+' 份说明书');
+    assert.equal(shared.anchorId,'demo-manual-002');
+    const url=manualCategoryPath('home-appliances')+'#'+shared.anchorId;
+    assert.equal(safeManualReturn(url),url);
+    const anchors=cards.flatMap(c=>[c.anchorId,...c.anchorAliases]);
+    assert.equal(new Set(anchors).size,anchors.length);
+    for(const {model} of found.groups)assert(anchors.includes(model.model_key));
+    for(const q of ['EX-RC100','EX-RC200']){
+      const cards=manualResultCards(searchManualCatalog(source,{q}).groups);
+      assert.equal(cards.flatMap(c=>c.documents).filter(d=>d.manual_key==='demo-manual-002').length,1);
+    }
+  }
+});
+test('同文档跨品牌时完整列出品牌，品类筛选不带出范围外的型号，失效项独立处理',()=>{
+  const source=catalog(),doc=source.documents.find(d=>d.manual_key==='demo-manual-002');
+  doc.model_keys.push('demo-model-005');
+  source.documents=[doc,{...doc,manual_key:'demo-manual-099',available:false}];
+  const found=searchManualCatalog(source);
+  const cards=manualResultCards(found.groups);
+  assert.equal(cards.length,1);assert.equal(cards[0].products.length,2);
+  assert.equal(found.modelCount,3);assert.equal(found.documentCount,1);
+  const filtered=manualResultCards(searchManualCatalog(source,{category:'audio-photo'}).groups);
+  assert.equal(filtered[0].products[0].code,'EX-CM20');
+  const lost=manualResultCards(found.unavailable,true);
+  assert.equal(lost.length,1);assert.equal(lost[0].anchorId,'unavailable-demo-manual-099');
+  assert(lost[0].anchorAliases.every(id=>id.startsWith('unavailable-')));
+  assert.match(lost[0].meta,/暂不可用/);
+});
+test('同题名不同版本不去掉，重复归属的文档仍保留全部型号和各自旧锚点',()=>{
+  const source=catalog(),doc=source.documents.find(d=>d.manual_key==='demo-manual-002');
+  source.documents=[doc,{...doc,manual_key:'demo-manual-098',edition_display:'修订版'}];
+  const cards=manualResultCards(searchManualCatalog(source,{}).groups);
+  assert.equal(cards.length,1);assert.equal(cards[0].documents.length,2);
+  assert.deepEqual(new Set(cards[0].anchorAliases),new Set(doc.model_keys));
 });

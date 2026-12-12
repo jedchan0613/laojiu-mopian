@@ -4,7 +4,7 @@ import ManualsNavigation from './ManualsNavigation.astro';
 import ManualModelGroup from './ManualModelGroup.astro';
 import {manualsDemo,manualsChineseOnly} from '../data/manuals-catalog';
 import {manualQueryString,manualCountLabel} from '../../../shared/manual-catalog.mjs';
-import {manualModelAnchor} from '../../../shared/manual-browse.mjs';
+import {manualResultCards} from '../../../shared/manual-browse.mjs';
 import '../styles/manuals.css';
 interface Props {kind:'brand'|'category';entry:any;}
 const {kind,entry}=Astro.props;
@@ -17,7 +17,6 @@ const title=`${entry.name}说明书`;
 const isMedicines=!isBrand && scopeValue==='medicines';
 const description=isMedicines?'按药名、剂型、规格和企业区分药品，再选择说明书版本。':`浏览已收录的${entry.name}说明书，核对完整型号、地区、语言和版本后阅读。`;
 const {found}=entry;
-const returnFor=(group:any,unavailable=false)=>entry.path+'#'+manualModelAnchor(group.medicine?.medicine_key??group.model.model_key,unavailable);
 ---
 <BaseLayout title={`${title}｜老旧默片说明书库`} description={description} translationAvailability={manualsChineseOnly} robots={manualsDemo||!entry.documentCount?'noindex, nofollow':undefined}>
   <article class="manuals manual-browse-profile" data-manual-browse-profile>
@@ -37,8 +36,8 @@ const returnFor=(group:any,unavailable=false)=>entry.path+'#'+manualModelAnchor(
     {options.length>0&&<section class="manual-browse-refine" aria-label={isBrand?'按品类缩小范围':'按品牌缩小范围'}><p>{isBrand?'按品类缩小范围':'按品牌缩小范围'}</p><div class="manual-browse-chips">{options.map((option:any)=><a href={'/manuals/?'+manualQueryString({[scopeKey]:scopeValue,[otherScope]:option.key})}>{option.name}</a>)}</div></section>}
     <section aria-label="此目录的说明书">
       <header class="manual-results-heading"><h2>可用资料</h2><p>{isMedicines?'请核对规格、企业和说明书版本。':'请核对型号后缀和资料版本。'}</p></header>
-      {found.groups.length?found.groups.map((group:any)=><ManualModelGroup group={group} linkBrand={!isBrand} anchorId={manualModelAnchor(group.medicine?.medicine_key??group.model.model_key)} returnTo={returnFor(group)}/>):<div class="manual-empty"><h3>目前没有可用的阅读入口</h3><p>下方保留已记录的来源状态。可以返回说明书查询，或提供资料线索。</p><a href="/manuals/">返回说明书查询 →</a></div>}
-      {found.unavailable.length>0&&<section class="manual-unavailable"><h2>来源暂不可用</h2><p>这些资料不计入上方可用数量。</p>{found.unavailable.map((group:any)=><ManualModelGroup group={group} unavailable linkBrand={!isBrand} anchorId={manualModelAnchor(group.medicine?.medicine_key??group.model.model_key,true)} returnTo={returnFor(group,true)}/>)}</section>}
+      {found.groups.length?manualResultCards(found.groups).map(group=><ManualModelGroup group={group} linkBrand={!isBrand} anchorId={group.anchorId} returnTo={entry.path+'#'+group.anchorId}/>):<div class="manual-empty"><h3>目前没有可用的阅读入口</h3><p>下方保留已记录的来源状态。可以返回说明书查询，或提供资料线索。</p><a href="/manuals/">返回说明书查询 →</a></div>}
+      {found.unavailable.length>0&&<section class="manual-unavailable"><h2>来源暂不可用</h2><p>这些资料不计入上方可用数量。</p>{manualResultCards(found.unavailable,true).map(group=><ManualModelGroup group={group} unavailable linkBrand={!isBrand} anchorId={group.anchorId} returnTo={entry.path+'#'+group.anchorId}/>)}</section>}
     </section>
     <div class="manual-contribute"><p>还没有找到所需资料？</p><a href="/manuals/">返回说明书查询</a><a href="/manuals/contribute/">提供说明书线索</a></div>
   </article>
