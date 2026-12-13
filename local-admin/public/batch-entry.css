@@ -1,0 +1,149 @@
+body.admin-v2 .sidebar > .new-record-button { margin-bottom: .4rem; }
+body.admin-v2 #batch-entry-button {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: .45rem;
+	min-height: 2.5rem;
+	margin: 0 .35rem .85rem;
+	color: var(--admin-accent);
+}
+#batch-navigation[hidden], #batch-dialog [hidden], #batch-from-record[hidden],
+#batch-continue-button[hidden], .action-dialog [hidden], #confirm-dialog-save[hidden] { display: none !important; }
+#batch-navigation {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .6rem;
+	margin-bottom: .75rem;
+	padding: .48rem .62rem;
+	background: var(--admin-surface);
+	border: 1px solid var(--admin-line);
+	border-radius: var(--admin-radius);
+	color: var(--admin-muted);
+	font-size: .83rem;
+	font-weight: 600;
+}
+#batch-continue-button, #batch-dock-next { color: var(--admin-accent); }
+body:has(.batch-sheet[open]) { overflow: hidden; }
+.batch-sheet {
+	--batch-gap: clamp(.85rem, 2.1vw, 1.45rem);
+	width: min(53rem, 96vw);
+	max-width: none;
+	max-height: min(94vh, 61rem);
+	max-height: min(94dvh, 61rem);
+	margin: auto;
+	padding: 0;
+	border: 0;
+	border-radius: .95rem;
+	background: var(--admin-surface);
+	box-shadow: 0 24px 90px #0c163a33;
+	overflow: hidden;
+	color: var(--admin-ink);
+	font-size: .88rem;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.batch-sheet[open] { display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+.batch-sheet::backdrop { background: rgb(13 21 42 / 45%); }
+.batch-sheet :is(h2,h3,p,ol) { margin: 0; }
+.batch-sheet h2 { font-size: 1.15rem; }
+.batch-sheet h3 { font-size: 1rem; }
+.batch-sheet p, .batch-sheet small { color: var(--admin-muted); font-size: .81rem; line-height: 1.5; }
+.batch-header, .batch-footer, .batch-section-title, .batch-footer > div {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .55rem;
+}
+.batch-header, .batch-footer { padding: .9rem var(--batch-gap); }
+.batch-header { border-bottom: 1px solid var(--admin-line); }
+.batch-header button, .batch-footer > div { flex-shrink: 0; }
+.batch-main { overflow: auto; overscroll-behavior: contain; padding: 0 var(--batch-gap); }
+#batch-inputs { min-width: 0; padding: 0; margin: 0; border: none; }
+.batch-main section { display: grid; gap: .6rem; padding: var(--batch-gap) 0; }
+.batch-main section + section { border-top: 1px solid var(--admin-line); }
+.batch-section-title { flex-wrap: wrap; }
+.batch-source-picker { width: min(20rem, 100%); min-width: 0; }
+.batch-fields { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .8rem; }
+.batch-fields label, #batch-album-field { display: grid; gap: .3rem; font-weight: 550; min-width: 0; }
+.batch-shortcuts { display: flex; gap: .85rem; align-items: end; }
+.batch-sheet .batch-shortcuts button { min-height: 2.6rem; }
+.batch-sheet :is(.batch-fields, .batch-source-picker, #batch-album-field) :is(input,select),
+.batch-sheet #batch-titles {
+	color: var(--admin-ink);
+	background: var(--admin-surface-soft);
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	min-height: 2.6rem;
+	padding: .52rem .62rem;
+	font: inherit;
+	font-weight: 400;
+	border: 1px solid var(--admin-line-strong);
+	border-radius: var(--admin-radius-sm);
+}
+.batch-sheet #batch-titles { resize: vertical; line-height: 1.65; }
+#batch-more summary { padding: .55rem 0; cursor: pointer; color: var(--admin-accent); }
+#batch-more-summary:not(:empty)::before { content: ' · 已填 '; }
+.batch-check {
+	display: flex;
+	align-items: start;
+	gap: .55rem;
+	padding: .65rem .8rem;
+	margin: .3rem 0;
+	background: var(--admin-surface-soft);
+	border-radius: var(--admin-radius-sm);
+}
+.batch-check input { flex: none; margin: .1rem 0; width: 1.1rem; height: 1.1rem; accent-color: var(--admin-accent); }
+#batch-copies-check { background: #edf5ef; color: #255235; }
+.batch-list { list-style: none; padding: 0; min-width: 0; }
+.batch-list li {
+	display: grid;
+	grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+	gap: .2rem .75rem;
+	padding: .65rem 0;
+	border-bottom: 1px solid var(--admin-line);
+}
+.batch-list small { text-align: right; }
+.batch-sheet .batch-warning { color: #963e13; }
+.batch-thumbs { grid-column: 1 / -1; display: flex; gap: .35rem; overflow-x: auto; min-width: 0; }
+.batch-thumbs img { width: 4rem; height: 4rem; flex: none; object-fit: contain; background: var(--admin-surface-soft); }
+.batch-footer { border-top: 1px solid var(--admin-line); }
+.batch-footer > div { flex-wrap: wrap; }
+#batch-receipts small { font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+	body.admin-v2 #batch-entry-button { display: none; }
+	body.admin-v2 #mobile-batch-entry-button { color: var(--admin-accent); }
+	body.admin-v2 .records-pane-heading { flex-wrap: wrap; gap: .35rem; }
+	body.admin-v2 .records-pane-heading > div { min-width: 5.2rem; }
+	body.admin-v2 .records-pane-heading > button { padding: .55rem .6rem; }
+	body.admin-v2 .record-action-dock-buttons :is(#batch-continue-button, #batch-dock-next) { white-space: normal; line-height: 1.2; }
+	body.admin-v2 .record-action-dock-buttons:has(:is(#batch-continue-button,#batch-dock-next):not([hidden])) > button {
+		font-size: .81rem; padding-inline: .3rem; min-width: 0; white-space: normal;
+	}
+	.batch-sheet { width: 100vw; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
+	.batch-header { padding-block: max(.65rem, env(safe-area-inset-top)) .65rem; }
+	.batch-header h2 { font-size: 1.06rem; }
+	.batch-header p { font-size: .76rem; }
+	.batch-sheet :is(input,select,textarea):not([type=checkbox]) { font-size: 16px !important; }
+	.batch-fields { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+	.batch-shortcuts { gap: .4rem; justify-content: space-around; }
+	.batch-shortcuts button { white-space: normal; }
+	.batch-list li { grid-template-columns: minmax(0,1fr); }
+	.batch-list small { text-align: left; }
+	.batch-footer { display: grid; grid-template-columns: minmax(0,1fr); padding-block: .6rem calc(.6rem + env(safe-area-inset-bottom)); }
+	.batch-footer div { justify-content: end; }
+	.batch-footer button { min-height: 2.75rem; flex: auto; }
+	#batch-navigation button { min-width: 0; padding-inline: .45rem; white-space: normal; line-height: 1.3; }
+	#batch-position { flex: none; }
+	.batch-footer p { max-height: 20dvh; overflow-y: auto; }
+	.batch-source-picker { width: min(13.5rem, 65%); }
+}
+@media (max-width: 370px) {
+	body.admin-v2 .records-pane-heading > div { flex-basis: 100%; }
+	body.admin-v2 .records-pane-heading > button { flex: 1; justify-content: center; }
+	.batch-fields { grid-template-columns: minmax(0,1fr); }
+	.batch-shortcuts { justify-content: start; gap: 1rem; }
+}

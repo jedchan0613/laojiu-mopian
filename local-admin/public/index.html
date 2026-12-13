@@ -6,7 +6,9 @@
 		<meta name="color-scheme" content="light" />
 		<meta name="robots" content="noindex, nofollow" />
 		<title>档案管理｜老旧默片</title>
-		<link rel="stylesheet" href="./styles.css?v=20261213-entry" />
+		<link rel="stylesheet" href="./styles.css?v=20261213-batch" />
+		<link rel="stylesheet" href="./batch-entry.css" />
+		<link rel="stylesheet" href="./batch-images.css" />
 	</head>
 	<body class="admin-v2">
 		<a class="skip-link" href="#main-editor">跳到档案编辑区</a>
@@ -25,6 +27,10 @@
 				<button class="new-record-button" id="new-record-button" type="button">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
 					新建档案
+				</button>
+				<button type="button" class="quiet-button" id="batch-entry-button" aria-haspopup="dialog">
+					<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="13" height="14" rx="2"/><path d="M7 7h5M7 11h5M8 21h11a2 2 0 0 0 2-2V8"/></svg>
+					同批录入
 				</button>
 
 				<nav class="desk-nav" aria-label="管理工作区">
@@ -99,6 +105,7 @@
 				<div class="records-pane-heading">
 					<div><strong>档案列表</strong><span>选择一条查看速览</span></div>
 					<button class="quiet-button mobile-only" id="mobile-new-record-button" type="button">新建档案</button>
+					<button class="quiet-button mobile-only" id="mobile-batch-entry-button" type="button" aria-haspopup="dialog">同批录入</button>
 					<button class="records-pane-close" id="records-pane-close" type="button" aria-label="收起档案列表">×</button>
 				</div>
 				<div class="record-browser-content" id="record-browser-content" hidden aria-hidden="true">
@@ -207,6 +214,7 @@
 							<summary id="record-more-actions-label">更多操作</summary>
 							<div class="record-more-actions-panel">
 								<button class="quiet-button" id="similar-record-button" type="button" hidden>以此为模板新建</button>
+								<button class="quiet-button" id="batch-from-record" type="button" aria-haspopup="dialog" hidden>按这件同批录入</button>
 								<button class="lifecycle-button" id="lifecycle-button" type="button" hidden></button>
 							</div>
 						</details>
@@ -218,6 +226,11 @@
 					<span>这里只接收已经筛选、压缩并完成必要脱敏的发布副本。</span>
 				</div>
 
+				<nav id="batch-navigation" aria-label="同批逐件补录" hidden>
+					<button class="quiet-button" id="batch-previous-record" type="button">上一件</button>
+					<span id="batch-position"></span>
+					<button class="quiet-button" id="batch-next-record" type="button">下一件</button>
+				</nav>
 				<section class="task-summary" id="task-summary" aria-labelledby="task-summary-title" hidden>
 					<div class="task-summary-copy">
 						<span>下一步</span>
@@ -255,6 +268,8 @@
 						<strong id="dock-save-state">当前没有未保存修改</strong>
 					</div>
 					<div class="record-action-dock-buttons">
+						<button class="quiet-button" id="batch-dock-next" type="button" hidden>同批下一件</button>
+						<button class="quiet-button" id="batch-continue-button" type="button" hidden>同批再建一件</button>
 						<button class="quiet-button" id="dock-save-draft-button" type="button">保存草稿</button>
 						<button class="publish-button" id="mobile-next-button" type="button" hidden>下一步</button>
 						<button class="publish-button" id="dock-publish-button" type="button" hidden>检查并发布</button>
@@ -279,6 +294,78 @@
 				<a class="quiet-button" href="/admin/accounts.html">账号与申请</a>
 				<a class="quiet-button" href="/admin/preview/">注册模块预览</a>
 			</div>
+		</dialog>
+
+		<dialog id="batch-dialog" aria-labelledby="batch-heading" class="batch-sheet">
+			<header class="batch-header">
+				<div><h2 id="batch-heading">同批录入</h2><p>共用信息只填一次。每件单独保存为私有草稿。</p></div>
+				<button type="button" class="quiet-button" id="batch-close">关闭</button>
+			</header>
+			<div class="batch-main">
+				<fieldset id="batch-inputs">
+					<section>
+						<div class="batch-section-title"><h3>这批共用</h3>
+							<label class="batch-source-picker"><span class="sr-only">从已有批次带入共用资料</span><select id="batch-source"></select></label>
+						</div>
+						<div class="batch-fields">
+							<label>档案类型 <select id="batch-type" required><option value="">请选择精确类型</option></select></label>
+							<label>入藏日期 <input type="date" id="batch-date" required /></label>
+							<label>批次编号 <input id="batch-code" placeholder="同一批使用相同编号" required /></label>
+							<label>存放位置 <input id="batch-location" placeholder="可逐件补充" /></label>
+							<label>共同年代 <input id="batch-era" placeholder="不同时留空" /></label>
+							<div class="batch-shortcuts">
+								<button type="button" class="text-button" id="batch-today">今天入藏</button>
+								<button type="button" class="text-button" id="batch-unknown">年代未知</button>
+							</div>
+						</div>
+						<details id="batch-more">
+							<summary>来源、行政区域与同册照片 <small id="batch-more-summary"></small></summary>
+							<div class="batch-fields">
+								<label>获得方式 <select id="batch-method"><option value="">不共用</option></select></label>
+								<label>来源人或机构 <input id="batch-origin" placeholder="仅填写确认共用的来源" /></label>
+								<label>来源地点 <input id="batch-market" /></label>
+							</div>
+							<label class="batch-check"><input type="checkbox" id="batch-use-area" /> 这些档案的内容地点相同，沿用以下行政区域</label>
+							<div class="batch-fields" id="batch-area" hidden>
+								<label>国家或地区 <input id="batch-country" /></label><label>省级 <input id="batch-province" /></label>
+								<label>市级 <input id="batch-city" /></label><label>区县 <input id="batch-district" /></label>
+							</div>
+							<div id="batch-album-area" hidden>
+								<label class="batch-check"><input type="checkbox" id="batch-use-album" /> 这些照片属于同一本相册</label>
+								<label id="batch-album-field" hidden>相册编号 <input id="batch-album" list="batch-albums" placeholder="不复用册内位置" /></label>
+								<datalist id="batch-albums"></datalist>
+							</div>
+						</details>
+					</section>
+					<section>
+						<div class="batch-section-title"><h3><label for="batch-titles">一行一件</label></h3><small id="batch-count"></small></div>
+						<textarea id="batch-titles" rows="4" required aria-describedby="batch-title-help" placeholder="粘贴或输入每件题名"></textarea>
+						<p id="batch-title-help">可从表格按题名、年代、存放位置的顺序粘贴数据行。后两列留空时沿用共用值。</p>
+					</section>
+					<section><div class="batch-section-title"><h3>发布图片</h3><small>可稍后逐件添加</small></div><div id="batch-images"></div></section>
+					<section id="batch-mapping" hidden>
+						<div class="batch-section-title"><h3>核对每件草稿</h3><small id="batch-total"></small></div>
+						<ol class="batch-list" id="batch-preview"></ol>
+						<label class="batch-check" id="batch-duplicate-check" hidden><input type="checkbox" id="batch-duplicates" /> 已核对同名题名，确实要分别新建</label>
+						<label class="batch-check" id="batch-copies-check" hidden><input type="checkbox" id="batch-copies" /> 我已逐件核对图片分组。所有图片都是经过筛选、压缩和必要脱敏的发布副本，不含原始主档。</label>
+					</section>
+				</fieldset>
+				<section id="batch-results" hidden>
+					<h3 id="batch-progress"></h3>
+					<p id="batch-progress-note"></p>
+					<ol class="batch-list" id="batch-receipts"></ol>
+				</section>
+			</div>
+			<footer class="batch-footer">
+				<p role="status" aria-live="polite" id="batch-message"></p>
+				<div>
+					<button type="button" id="batch-reset" class="quiet-button">清空重填</button>
+					<button type="button" id="batch-stop" class="quiet-button" hidden>本件完成后暂停</button>
+					<button type="button" id="batch-retry" class="publish-button" hidden>继续未完成的草稿</button>
+					<button type="button" id="batch-open-first" class="publish-button" hidden>从第一件开始补录</button>
+					<button type="button" id="batch-create" class="publish-button" disabled>创建草稿</button>
+				</div>
+			</footer>
 		</dialog>
 
 		<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -349,6 +436,6 @@
 		<datalist id="administrative-city-options"></datalist>
 		<datalist id="administrative-district-options"></datalist>
 
-		<script type="module" src="./app.js?v=20261213-entry"></script>
+		<script type="module" src="./app.js?v=20261213-batch"></script>
 	</body>
 </html>

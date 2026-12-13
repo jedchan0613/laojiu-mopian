@@ -1918,6 +1918,7 @@ const showRecordActionDock = ({ status, disabled }) => {
 
 const updateHeader = () => {
 	syncMobileLayout();
+	syncBatchActions();
 	refreshAlbumRelationState();
 	refreshAlbumBrowserActions();
 	const centerTitles = {
@@ -2174,7 +2175,7 @@ const resetSaveSession = () => {
 	state.composing = false;
 	state.publicationReview = null;
 };
-const startNewRecord = (templateRecord = null) => {
+const startNewRecord = (templateRecord = null, sameBatch = false) => {
 	rememberMobileListPosition();
 	state.mobileScreen = 'editor';
 	state.activeId = null;
@@ -2193,7 +2194,10 @@ const startNewRecord = (templateRecord = null) => {
 	state.pendingObjectCategory = '';
 	state.translation = { itemId: '', loading: false, data: null, draft: null, dirty: false, error: '', confirmed: new Set(), previewLocale: 'en', locale:'en' };
 	state.officialSnapshot = null;
-	const reusableCore = templateRecord ? Object.fromEntries(similarCoreFieldCodes
+	const copyKeys = sameBatch
+		? ['object_type', 'accession_date', 'batch_id', 'physical_location', 'acquisition_method', 'source_place']
+		: similarCoreFieldCodes;
+	const reusableCore = templateRecord ? Object.fromEntries(copyKeys
 		.filter((fieldCode) => templateRecord.core[fieldCode] !== undefined)
 		.map((fieldCode) => [fieldCode, deepClone(templateRecord.core[fieldCode])])) : {};
 	const objectType = reusableCore.object_type ?? 'PHO';
@@ -2214,8 +2218,14 @@ const startNewRecord = (templateRecord = null) => {
 	updateHeader();
 	renderTabs();
 	renderEditor();
-	if (templateRecord) showToast(`已复用“${templateRecord.core.title || templateRecord.core.item_id}”的类型、批次、来源和行政区域；编号、题名、年代、图片、专属信息与隐私确认均未复制。`);
+	if (templateRecord && !sameBatch) showToast(`已复用“${templateRecord.core.title || templateRecord.core.item_id}”的类型、批次、来源和行政区域；编号、题名、年代、图片、专属信息与隐私确认均未复制。`);
 	if (isMobileLayout()) window.scrollTo({ top: 0 });
+	if (sameBatch) {
+		const message = '已沿用同批信息，请填新题名';
+		elements.dockSaveState.textContent = message;
+		elements.saveState.textContent = message;
+		focusRecordField('title');
+	}
 };
 
 const startSimilarRecord = async () => {
@@ -5084,6 +5094,11 @@ const loadBootstrap = async (selectedId = state.activeId, options = {}) => {
 	renderRecordList();
 	syncRecordReferenceData();
 	renderWorkspaceNavigation();
+	if (options.refreshListsOnly) {
+		updateHeader();
+		if (state.workspaceMode !== 'records') renderEditor();
+		return;
+	}
 	const visibleRecords = sortedRecords(filteredRecords());
 	const selectionVisible = visibleRecords.some((record) => record.core.item_id === selectedId);
 	const targetId = selectedId === null || selectedId === undefined
@@ -5297,6 +5312,129 @@ elements.recordPagination.addEventListener('click', (event) => {
 	first?.focus({ preventScroll: true });
 	first?.scrollIntoView({ block: 'start' });
 });
+
+const batchDialog = document.querySelector('#batch-dialog');
+let batchEntry, openingBatch = false, batchIds = [];
+const batchContext = () => {
+	const typeOptions = state.dictionary.get('object_type') ?? [];
+	return {
+		available: state.writeProtocol === 2 && !pendingWriteReview && !activeOperation,
+		records: state.records.filter(record => !recordIsWithdrawn(record)),
+		types: objectTypeCategories().flatMap(category => objectTypeOptionsForCategory(category, typeOptions)),
+		methods: state.dictionary.get('acquisition') ?? [],
+	};
+};
+
+const batchMembers = () => {
+	const id = state.current?.core.item_id;
+	if (!id) return [];
+	if (batchIds.includes(id)) {
+		const available = new Set(state.records.filter(row => !recordIsWithdrawn(row)).map(row => row.core.item_id));
+		return batchIds.filter(item => available.has(item));
+	}
+	const code = state.current.core.batch_id?.trim();
+	if (!code || !state.current._admin?.hasDraft) return [];
+	return state.records.filter(record => record._admin?.hasDraft && record.core.batch_id?.trim() === code)
+		.map(record => record.core.item_id).sort();
+};
+
+const syncBatchActions = () => {
+	const editing = state.workspaceMode === 'records' && state.recordViewMode === 'editor' && state.current && !isWithdrawn();
+	const next = document.querySelector('#batch-continue-button');
+	const dockNext = document.querySelector('#batch-dock-next');
+	const source = document.querySelector('#batch-from-record');
+	const nav = document.querySelector('#batch-navigation');
+	nav.hidden = next.hidden = source.hidden = dockNext.hidden = true;
+	if (!editing) return;
+	source.hidden = state.isNew;
+	const core = state.current.core;
+	if (['basic', 'quick', 'images'].includes(state.activeTab) && core.batch_id?.trim() && core.title?.trim() && !state.pendingObjectCategory) {
+		next.hidden = false;
+		next.textContent = state.isNew || state.dirty ? '保存并新建' : '同批再建一件';
+		next.title = '同批新建，沿用类型、入藏日期、批次、存放位置、获得方式和来源地点。新件的年代、内容地点、图片和隐私另填。';
+	}
+	const members = batchMembers();
+	const index = members.indexOf(core.item_id);
+	if (members.length < 2 || index < 0) return;
+	nav.hidden = false;
+	document.querySelector('#batch-position').textContent = `同批 · ${index + 1} / ${members.length}`;
+	const forward = document.querySelector('#batch-next-record');
+	const back = document.querySelector('#batch-previous-record');
+	forward.disabled = index === members.length - 1;
+	back.disabled = index === 0;
+	forward.textContent = state.dirty && !forward.disabled ? '保存并下一件' : '下一件';
+	back.textContent = state.dirty && !back.disabled ? '保存并上一件' : '上一件';
+	if (!forward.disabled && !state.pendingObjectCategory && ['quick', 'basic', 'images', 'specific'].includes(state.activeTab)) {
+		next.hidden = true;
+		dockNext.hidden = false;
+		dockNext.textContent = state.dirty ? '保存并下一件' : '同批下一件';
+	}
+};
+
+document.querySelector('#batch-dock-next').addEventListener('click', () => document.querySelector('#batch-next-record').click());
+
+// 同批连录只从已确认保存的记录取值，绝不让新件继承原件的图文和发布状态。
+document.querySelector('#batch-continue-button').addEventListener('click', async () => {
+	if (!state.current || isWithdrawn() || state.pendingObjectCategory || pendingWriteReview || activeOperation || state.translation.dirty) return;
+	try {
+		if (state.dirty || state.isNew) await saveDraft({ reload: false, silent: true });
+		if (state.dirty || state.isNew || state.pendingObjectCategory || !state.current?.core.batch_id?.trim()) return;
+		startNewRecord(state.current, true);
+	} catch (error) { showToast(operationErrorMessage(error), true); }
+});
+
+async function openBatch(preferred) {
+	if (openingBatch || batchDialog.open) return;
+	if (activeOperation || pendingWriteReview || !state.standards || state.pendingObjectCategory || state.translation.dirty) {
+		showToast('请先完成当前编辑或核对上次保存结果。', true);
+		return;
+	}
+	openingBatch = true;
+	try {
+		if (state.dirty) {
+			if (!await confirmAction({ title: '先保存当前档案', message: '当前修改将保存为草稿，再打开同批录入。', acceptLabel: '保存并继续' })) return;
+			if (state.dirty) await saveDraft({ reload: false });
+			if (state.dirty) return;
+		}
+		const { createBatchEntry } = await import('./batch-entry.mjs');
+		if (state.dirty || activeOperation || pendingWriteReview) return;
+		batchEntry ??= createBatchEntry(batchDialog, {
+			context: batchContext, today, isAccessionDate, schemaForType, confirmAction, stageImageUpload,
+			validateSelectedImage, fileSha256, apiPost, online: () => state.adminMode === 'online',
+			finish: async (ids, edit) => {
+				batchIds = ids;
+				if (edit) {
+					state.activeTab = isMobileLayout() ? 'quick' : 'basic';
+					await loadBootstrap(ids[0], { keepSelectedRecord: true });
+					window.scrollTo({ top: 0 });
+				} else await loadBootstrap(null, { refreshListsOnly: true });
+			},
+		});
+		elements.recordMoreActions.open = false;
+		armReturnGuard();
+		batchEntry.open(preferred ? state.current : null);
+	} catch (error) { showToast('同批录入未打开，' + error.message, true); }
+	finally { openingBatch = false; }
+}
+for (const id of ['batch-entry-button', 'mobile-batch-entry-button', 'batch-from-record']) {
+	document.getElementById(id).addEventListener('click', () => openBatch(id === 'batch-from-record'));
+}
+for (const [id, offset] of [['batch-previous-record', -1], ['batch-next-record', 1]]) {
+	document.getElementById(id).addEventListener('click', async () => {
+		const members = batchMembers();
+		const target = members[members.indexOf(state.current?.core.item_id) + offset];
+		if (!target || activeOperation || pendingWriteReview) return;
+		if (state.pendingObjectCategory) return enterRecordEditor('basic', 'object_type');
+		if (state.translation.dirty && !await resolveUnsavedBeforeLeave('请先处理当前译文。')) return;
+		try {
+			if (state.dirty) await saveDraft({ reload: false, silent: true });
+			if (hasUnsavedChanges() || state.pendingObjectCategory) return;
+		} catch (error) { showToast(operationErrorMessage(error), true); return; }
+		state.activeTab = isMobileLayout() ? 'quick' : 'basic';
+		selectRecord(target);
+		window.scrollTo({ top: 0 });
+	});
+}
 
 elements.newRecordButton.addEventListener('click', async () => {
 	if (!await resolveUnsavedBeforeLeave('确定要新建藏品吗？当前记录的修改可以先保存为草稿。')) return;
@@ -5776,6 +5914,7 @@ elements.dockPublishButton.addEventListener('click', publishCurrent);
 // Ctrl+S / Cmd+S 保存草稿：与自动保存互为补充，长表单里随手就能存一次。
 window.addEventListener('keydown', (event) => {
 	if (!(event.ctrlKey || event.metaKey) || event.key !== 's' || event.shiftKey || event.altKey) return;
+	if (batchDialog.open) { event.preventDefault(); return; }
 	if (state.workspaceMode !== 'records' || state.recordViewMode !== 'editor' || !state.current || isWithdrawn()) return;
 	event.preventDefault();
 	if (state.activeTab === 'translation') { void saveEnglishTranslation(); return; }
@@ -5793,7 +5932,7 @@ elements.withdrawDialog.addEventListener('close', () => {
 });
 
 window.addEventListener('beforeunload', (event) => {
-	if (!hasUnsavedChanges()) return;
+	if (!hasUnsavedChanges() && !batchEntry?.hasPending()) return;
 	event.preventDefault();
 	event.returnValue = '';
 });
@@ -5808,6 +5947,11 @@ function armReturnGuard() {
 }
 window.addEventListener('popstate', () => {
 	if (!returnGuardArmed) return;
+	if (batchDialog.open) {
+		history.pushState({ ljmReturnGuard: true }, '');
+		if (!elements.confirmDialog.open) document.querySelector('#batch-close').click();
+		return;
+	}
 	if (!hasUnsavedChanges() || state.workspaceMode !== 'records' || state.recordViewMode !== 'editor') {
 		returnGuardArmed = false;
 		history.back();

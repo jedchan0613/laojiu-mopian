@@ -1,0 +1,128 @@
+.batch-images {
+	min-width: 0;
+	color: var(--admin-ink);
+	font-size: 0.85rem;
+	line-height: 1.55;
+}
+
+.batch-images [hidden] { display: none !important; }
+.batch-images .bi-controls,
+.batch-images .bi-status,
+.batch-images .bi-group,
+.batch-images .bi-custom {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	min-width: 0;
+}
+
+.batch-images .bi-controls { gap: 0.6rem 1rem; }
+.batch-images .bi-picker,
+.batch-images button,
+.batch-images select,
+.batch-images #batch-group-custom,
+.batch-images #batch-group-counts {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: auto;
+	min-width: 0;
+	max-width: 100%;
+	min-height: 38px;
+	margin: 0;
+	padding: 0.35rem 0.65rem;
+	border: 1px solid var(--admin-line-strong);
+	border-radius: var(--admin-radius-sm);
+	color: inherit;
+	background: var(--admin-surface);
+	font: inherit;
+	cursor: pointer;
+}
+
+.batch-images .bi-picker { position: relative; overflow: hidden; }
+.batch-images .bi-picker input[type="file"] {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	cursor: pointer;
+	opacity: 0;
+}
+
+.batch-images .bi-controls .bi-picker {
+	background: var(--admin-accent-soft);
+	color: var(--admin-accent-hover);
+	font-weight: 600;
+	border-color: transparent;
+}
+
+.batch-images .bi-picker:focus-within,
+.batch-images :is(button, select, input):focus-visible {
+	outline: 2px solid var(--admin-accent);
+	outline-offset: 2px;
+}
+
+.batch-images #batch-group-custom { width: 5rem; cursor: text; }
+.batch-images .bi-counts {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	flex: 1 1 100%;
+	min-width: 0;
+	gap: .25rem .6rem;
+}
+.batch-images #batch-group-counts { width: 100%; cursor: text; }
+.batch-images #batch-counts-help { grid-column: 1 / -1; color: var(--admin-muted); font-size: .8rem; }
+.batch-images button:disabled { opacity: 0.45; cursor: default; }
+.batch-images .bi-help { margin: 0.4rem 0 0; color: var(--admin-muted); font-size: 0.8rem; }
+.batch-images .bi-status { margin: 0.65rem 0 0.35rem; }
+.batch-images .bi-status span { flex: 1 1 13rem; }
+.batch-images .bi-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	max-height: min(22rem, 46dvh);
+	overflow-y: auto;
+	scroll-padding-block: 0.6rem;
+}
+
+.batch-images .bi-list li {
+	display: grid;
+	grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 0.55rem 0.25rem;
+	border-top: 1px solid var(--admin-line);
+}
+
+.batch-images .bi-list img,
+.batch-images .bi-missing {
+	display: grid;
+	place-items: center;
+	width: 3.5rem;
+	height: 3.5rem;
+	border-radius: 0.35rem;
+	object-fit: contain;
+	background: var(--admin-surface-soft);
+}
+
+.batch-images .bi-info { display: grid; gap: 0.1rem; overflow-wrap: anywhere; }
+.batch-images .bi-info span { color: var(--admin-muted); font-size: 0.78rem; }
+.batch-images .bi-info small { color: var(--admin-danger); font-size: 0.8rem; }
+.batch-images .bi-blocked { background: var(--admin-danger-soft); }
+.batch-images .bi-actions { display: grid; gap: 0.35rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.batch-images [data-bi-action="remove"] { color: var(--admin-danger); }
+
+@media (max-width: 680px) {
+	.batch-images :is(.bi-picker, button, select, #batch-group-custom, #batch-group-counts) { min-height: 44px; }
+	.batch-images .bi-controls { gap: 0.5rem; }
+	.batch-images .bi-counts { grid-template-columns: minmax(0, 1fr); }
+	.batch-images .bi-list li { grid-template-columns: 3.5rem minmax(0, 1fr); }
+	.batch-images .bi-actions { grid-column: 1 / -1; }
+	.batch-images .bi-actions :is(.bi-picker, button) { padding-inline: 0.15rem; }
+	.batch-images .bi-picker input[type="file"] { font-size: 1rem; }
+}
