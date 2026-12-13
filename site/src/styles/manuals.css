@@ -43,18 +43,20 @@
 .manual-load-status:empty{display:none}
 .manual-results-heading{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:0.6rem 0 0.9rem;border-bottom:1px solid var(--site-border-soft)}
 .manual-results-heading h2,.manual-results-heading p{margin:0}.manual-results-heading p{font-size:0.8rem;color:var(--site-muted)}
+/* 保留栏目主标题的宋体。检索结果含大量型号与专名，沿用界面字体，避免逐条触发字体分片。 */
+.manual-results-heading h2{font-family:var(--site-ui-font)}
 .manual-model{display:grid;grid-template-columns:120px minmax(0,1fr);gap:1.5rem;padding:1.5rem 0;border-bottom:1px solid var(--site-border-soft)}
 .manual-model-cover{display:flex;align-items:center;justify-content:center;align-self:start;padding:.65rem;background:var(--site-paper);border:1px solid var(--site-border-soft);min-height:150px;transition:border-color .15s}
 .manual-model-cover:hover{border-color:var(--site-accent)}
 .manual-model-cover img{width:100%;height:150px;object-fit:contain}
-.manual-model-mark{height:94px;padding:0.65rem 0.4rem;border:1px solid var(--site-border-soft);background:var(--site-paper);display:flex;flex-direction:column;justify-content:space-between;align-items:start;font-family:var(--site-text-font);color:var(--site-muted)}
+.manual-model-mark{height:94px;padding:0.65rem 0.4rem;border:1px solid var(--site-border-soft);background:var(--site-paper);display:flex;flex-direction:column;justify-content:space-between;align-items:start;font-family:var(--site-ui-font);color:var(--site-muted)}
 .manual-model-mark>span{font-size:1.2rem}.manual-model-mark>small{font:0.55rem/1.5 var(--site-ui-font)}
 .manual-model h3{font:500 1.12rem/1.6 var(--site-ui-font);margin:0 0 0.35rem}
 .manual-model-code{font-weight:650;letter-spacing:0.02em}.manual-match{display:inline-block;margin-left:0.6rem;padding:0.05rem 0.45rem;border:1px solid var(--site-border-soft);font-size:0.69rem;color:var(--site-muted);vertical-align:middle;font-weight:400}
 .manual-model-meta{color:var(--site-muted);font-size:0.77rem}
 .manual-documents{list-style:none;margin:0;padding:0;display:grid;gap:0.6rem}
 .manual-document-link{display:flex;flex-direction:column;align-items:start;gap:.35rem;text-decoration:none;font-size:0.84rem}
-.manual-document-title{display:block;font-family:var(--site-text-font);font-size:1rem;line-height:1.65;color:var(--site-ink)}
+.manual-document-title{display:block;font-family:var(--site-ui-font);font-size:1rem;line-height:1.65;color:var(--site-ink)}
 .manual-document-version{display:block;font-size:.75rem;line-height:1.6;color:var(--site-muted)}
 .manual-document-link:hover .manual-document-title{text-decoration:underline;text-underline-offset:4px}.manual-document-link small{color:var(--site-accent);font-size:0.74rem}
 .manual-column-hero{display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:end;padding:1.5rem 0 2rem;margin-bottom:0}

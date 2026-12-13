@@ -142,6 +142,10 @@ function fixture({ locale = 'zh-CN', query = '', restore = false, storedState, h
   const album = make('', 'li', list); album.dataset.archiveAlbumCard = 'family-album'; album.dataset.albumRecordCount = '3';
   const albumSummary = make('', 'p', album); albumSummary.dataset.albumMatches = '';
   const matchedItems = make('', 'ul', album); matchedItems.dataset.albumMatchedItems = '';
+  const more = make('', 'details', album);
+  more.dataset.moreMatches = '';
+  make('', 'span', more).dataset.moreLabel = '展开其余 {n} 件';
+  make('', 'ul', more).dataset.moreItems = '';
   const albumLink = make('', 'a', album); albumLink.dataset.albumEntry = ''; albumLink.href = prefix + '/albums/family-album/';
   const entries = [], fields = [], cardData = {};
   for (let number = 0; number < 179; number++) {
@@ -487,6 +491,28 @@ test('索引配置损坏和HTTP失败都可重新尝试，慢网期间改词只�
   await f.succeed();
   assert.equal(f.location.searchParams.get('q'), 'needleonlylast');
   assert.deepEqual(f.visibleItems().map((entry) => entry.dataset.archiveId), ['TEST-178']);
+});
+
+test('大专题保留前三条直达入口，展开后可读所有命中项，缩小筛选后收起', async () => {
+  const f = fixture();
+  for (const entry of f.entries.slice(0, 6)) {
+    entry.dataset.archiveAlbumKey = 'family-album';
+    entry.dataset.archiveCategory = 'letters';
+  }
+  f.album.dataset.albumRecordCount = '6';
+  f.category.value = 'letters';
+  f.category.dispatch('change');
+  const more = f.album.querySelector('[data-more-matches]');
+  assert.equal(more.hidden, false);
+  assert.equal(more.querySelector('[data-more-label]').textContent, '展开其余 3 件');
+  assert.equal(f.album.querySelector('[data-album-matched-items]').children.length, 3);
+  assert.deepEqual(more.querySelectorAll('[data-match-item-id]').map(link => link.dataset.matchItemId),
+    ['TEST-003', 'TEST-004', 'TEST-005']);
+  more.open = true;
+  f.decade.value = '1980';
+  f.decade.dispatch('change');
+  assert.equal(more.hidden, true);
+  assert.equal(more.open, false);
 });
 
 test('八字段权重与相册成员匹配继续用完整索引，q变化使用最新输入与当前视图', async () => {

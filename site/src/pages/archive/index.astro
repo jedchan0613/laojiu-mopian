@@ -21,6 +21,14 @@ import {archiveSearchUrl} from '../../data/archive-search-index';
 import { getDecadeOptions, getArchiveTypeOrder } from '../../../../shared/archive-reference.mjs';
 import { createArchivePlaceFacets, isBrowseableArchivePlace, normalizeArchivePlace } from '../../../../shared/archive-place-filters.mjs';
 
+const matchLabels = {
+  'zh-CN': { letters: '展开其余 {n} 封', records: '展开其余 {n} 件', less: '收起列表' },
+  'zh-Hant': { letters: '展開其餘 {n} 封', records: '展開其餘 {n} 件', less: '收起清單' },
+  en: { letters: 'More matching letters ({n})', records: 'More matching records ({n})', less: 'Show fewer' },
+  ja: { letters: '残りの{n}通を表示', records: '残りの{n}件を表示', less: '折りたたむ' },
+  ko: { letters: '나머지 편지 {n}통 보기', records: '나머지 자료 {n}건 보기', less: '접기' },
+  th: { letters: 'แสดงจดหมายอีก {n} ฉบับ', records: 'แสดงอีก {n} รายการ', less: 'แสดงน้อยลง' },
+}[locale];
 const publishedViews = discoverableArchiveItems.map(item => createArchiveRecordView(item, locale));
 const albumBrowseViews = createAlbumBrowseViews(discoverableArchiveItems, locale);
 const albumKeyByItemId = new Map(albumBrowseViews.flatMap((album) => album.memberIds.map((id) => [id, album.slug] as const)));
@@ -219,6 +227,13 @@ const cardDataJson=serializeHtmlJson(Object.fromEntries(publishedEntries.map(({v
           <li data-archive-album-card={album.slug} data-album-record-count={album.recordCount} data-album-unit={album.isLetterCollection ? 'letters' : 'records'}>
             <AlbumBrowseCard album={album} locale={locale} showMatches />
             <ul class="album-matched-items" data-album-matched-items hidden></ul>
+            <details class="album-more" data-more-matches hidden>
+              <summary>
+                <span data-more-label={album.isLetterCollection ? matchLabels.letters : matchLabels.records}></span>
+                <span>{matchLabels.less}</span>
+              </summary>
+              <ul class="album-matched-items" data-more-items></ul>
+            </details>
           </li>
         ))}
         {
@@ -499,6 +514,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   type BrowseState = {
     href: string; scrollY: number; targetId: string; targetAlbumSlug: string;
     restorePending: boolean; pathsOpen?: boolean; moreFiltersOpen?: boolean; targetOffset?: number;
+    expandedAlbums?: string[];
   };
   const readBrowseState = (): BrowseState | undefined => {
     let sessionState: BrowseState | undefined;
@@ -527,6 +543,9 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
       restorePending: restorePending ?? previous?.restorePending ?? false,
       pathsOpen: browsePaths?.open ?? false,
       moreFiltersOpen: moreFilters?.open ?? false,
+      expandedAlbums: [...albumCards].filter(([, card]) =>
+        !card.hidden && card.querySelector<HTMLDetailsElement>('[data-more-matches]')?.open
+      ).map(([slug]) => slug),
     };
     const target = browseTarget(state);
     if (target && !target.hidden && typeof target.getBoundingClientRect === 'function') state.targetOffset = target.getBoundingClientRect().top;
@@ -534,6 +553,10 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   };
   const restorePanelState = () => {
     const state = readBrowseState();
+    for (const [slug, card] of albumCards) {
+      const more = card.querySelector<HTMLDetailsElement>('[data-more-matches]');
+      if (more) more.open = Array.isArray(state?.expandedAlbums) && state.expandedAlbums.includes(slug);
+    }
     if (browsePaths && typeof state?.pathsOpen === 'boolean') browsePaths.open = state.pathsOpen;
     if (moreFilters && typeof state?.moreFiltersOpen === 'boolean') moreFilters.open = state.moreFiltersOpen;
   };
@@ -861,8 +884,15 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
       const matchedItems = entry.querySelector<HTMLElement>('[data-album-matched-items]');
       if (matchedItems) {
         matchedItems.hidden = !hasActiveFilters;
+        const more = entry.querySelector<HTMLDetailsElement>('[data-more-matches]');
+        const previewLength = 3;
+        const remaining = group.memberIds.length - previewLength;
+        if (more) {
+          more.hidden = !hasActiveFilters || remaining <= 0;
+          if (more.hidden) more.open = false;
+        }
         if (!hasActiveFilters) continue;
-        matchedItems.replaceChildren(...group.memberIds.slice(0, 3).flatMap((id: string) => {
+        const links = group.memberIds.flatMap((id: string) => {
           const member = entriesById.get(id);
           const memberLink = member?.querySelector<HTMLAnchorElement>('[data-archive-entry]');
           if (!memberLink) return [];
@@ -874,7 +904,13 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
           link.dataset.matchItemId = id;
           li.append(link);
           return [li];
-        }));
+        });
+        matchedItems.replaceChildren(...links.slice(0, previewLength));
+        if (more && !more.hidden) {
+          const label = more.querySelector<HTMLElement>('[data-more-label]')!;
+          label.textContent = label.dataset.moreLabel!.replace('{n}', String(remaining));
+          more.querySelector('[data-more-items]')!.replaceChildren(...links.slice(previewLength));
+        }
       }
     }
     renderPagination(displayEntries);
@@ -920,6 +956,10 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   const applyFilterChange = () => {
     restorationToken += 1;
     if (likesError) likesError.hidden = true;
+    for (const card of albumCards.values()) {
+      const more = card.querySelector<HTMLDetailsElement>('[data-more-matches]');
+      if (more) more.open = false;
+    }
     currentPage = 1;
     updateArchiveResults();
     updateFiltersInAddress();
@@ -1166,6 +1206,19 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     border-bottom-color: var(--site-accent);
     font-weight: 600;
   }
+  .album-more { padding-inline: 1rem; }
+  .album-more summary {
+    padding: .7rem 0;
+    min-height: 44px;
+    border-top: 1px solid #dcd5c9;
+    color: var(--site-ink);
+    cursor: pointer;
+    font: .875rem/1.6 var(--site-ui-font);
+  }
+  .album-more:not([open]) summary span:last-child,
+  .album-more[open] summary span:first-child { display: none; }
+  .album-more .album-matched-items { padding-inline: 0; }
+  .archive-list:has(.album-more[open]) { align-items: start; }
   .album-matched-items { padding: .4rem 1rem .6rem; margin: 0; border-top: 1px solid var(--site-border-soft); list-style: none; font: .875rem/1.6 var(--site-ui-font); }
   .album-matched-items :global(a) { display: flex; align-items: center; min-height: 44px; padding-block: .35rem; color: var(--site-accent); overflow-wrap: anywhere; }
   .archive-page {
