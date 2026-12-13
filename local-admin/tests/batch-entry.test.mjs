@@ -38,7 +38,8 @@ test('同批连续新建只带入共用资料，图文、专属信息、编号�
 			privacy_level: 'G', use_status: 'U3', record_status: 'ACT', publication_file_path: ['a.png'] },
 		metadata: { schema: 'common', dimensions: { other: 1 } }, public_view: { description: '测试', transcription: '测试', tags: ['甲'] },
 	};
-	const state = { current: old, publicationReview: { checked: [true] }, images: [{ id: 'a' }], confirmedPublicationCopies: true };
+	const state = { current: old, officialSnapshot: structuredClone(old), publicationReview: { checked: [true] },
+		images: [{ id: 'a' }], confirmedPublicationCopies: true };
 	const noop = () => {};
 	const scope = { state, old, elements: { saveState: {}, dockSaveState: {} }, deepClone: structuredClone,
 		rememberMobileListPosition: noop, setMobileRecordBrowserOpen: noop, armReturnGuard: noop, isMobileLayout: () => false,
@@ -56,6 +57,7 @@ test('同批连续新建只带入共用资料，图文、专属信息、编号�
 	assert.equal(core.publication_file_path.length + state.images.length + Object.keys(metadata.dimensions).length, 0);
 	assert.equal(view.transcription + view.description, '');
 	assert.equal(state.publicationReview, null);
+	assert.equal(state.officialSnapshot, null);
 	assert.equal(state.confirmedPublicationCopies, false);
 	assert.equal(old.core.title, '合成信件');
 });

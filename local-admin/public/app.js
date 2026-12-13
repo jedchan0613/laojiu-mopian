@@ -2193,10 +2193,10 @@ const startNewRecord = (templateRecord = null, sameBatch = false) => {
 	state.confirmedPublicationCopies = false;
 	state.pendingObjectCategory = '';
 	state.translation = { itemId: '', loading: false, data: null, draft: null, dirty: false, error: '', confirmed: new Set(), previewLocale: 'en', locale:'en' };
-	state.officialSnapshot = null;
 	const copyKeys = sameBatch
 		? ['object_type', 'accession_date', 'batch_id', 'physical_location', 'acquisition_method', 'source_place']
 		: similarCoreFieldCodes;
+	state.officialSnapshot = null;
 	const reusableCore = templateRecord ? Object.fromEntries(copyKeys
 		.filter((fieldCode) => templateRecord.core[fieldCode] !== undefined)
 		.map((fieldCode) => [fieldCode, deepClone(templateRecord.core[fieldCode])])) : {};
