@@ -18,36 +18,30 @@ const fallbackMailto = contactEmail
 		class="contact-launcher"
 		type="button"
 		data-contact-launcher
+		hidden
 		aria-expanded="false"
 		aria-controls="contact-panel"
 	>
 		<span>{ct("联系站主")}</span>
 	</button>
 
-	<section
+	<dialog
 		class="contact-panel"
 		id="contact-panel"
 		data-contact-panel
-		role="dialog"
-		aria-modal="false"
 		aria-labelledby="contact-panel-title"
-		hidden
 	>
 		<header class="contact-heading">
-			<div>
-				<p>{ct("有重要的事想告诉我？")}</p>
-				<h2 id="contact-panel-title">{ct("联系我")}</h2>
-			</div>
+			<h2 id="contact-panel-title">{ct("联系站主")}</h2>
 			<button class="contact-close" type="button" data-contact-close aria-label={ct("收起联系挂件")}>×</button>
 		</header>
 
 		<div class="contact-view-tabs" role="tablist" aria-label={ct("联系挂件功能")}>
-			<button type="button" role="tab" aria-selected="true" aria-controls="contact-compose-view" data-contact-view-button="compose">{ct("写留言")}</button>
-			<button type="button" role="tab" aria-selected="false" aria-controls="contact-lookup-view" data-contact-view-button="lookup">{ct("查进度")}</button>
+			<button type="button" role="tab" aria-selected="true" id="contact-compose-tab" aria-controls="contact-compose-view" data-contact-view-button="compose">{ct("写留言")}</button>
+			<button type="button" role="tab" aria-selected="false" tabindex="-1" id="contact-lookup-tab" aria-controls="contact-lookup-view" data-contact-view-button="lookup">{ct("查进度")}</button>
 		</div>
 
-		<div id="contact-compose-view" role="tabpanel" data-contact-view="compose">
-			<p class="contact-intro">{ct("先选择来信类型，我会更快找到重点。")}</p>
+		<div id="contact-compose-view" role="tabpanel" aria-labelledby="contact-compose-tab" data-contact-view="compose">
 			<p class="contact-service" data-contact-service role="status">{ct("正在检查私密联系通道…")}</p>
 
 			<form id="contact-form" method="post" action="/api/contact" data-contact-form autocomplete="off">
@@ -142,7 +136,6 @@ const fallbackMailto = contactEmail
 				</div>
 			</section>
 
-			<noscript><p class="contact-unavailable">{ct("请在浏览器中开启 JavaScript 后使用联系挂件。页面不会在未提交时保存您填写的内容。")}</p></noscript>
 			<div class="contact-fallback" data-contact-fallback hidden>
 				<p>{ct("私密联系通道暂时不可用。隐私、纠错或撤下事项可以先查看处理说明。")}</p>
 				<div>
@@ -152,7 +145,7 @@ const fallbackMailto = contactEmail
 			</div>
 		</div>
 
-		<div id="contact-lookup-view" role="tabpanel" data-contact-view="lookup" hidden>
+		<div id="contact-lookup-view" role="tabpanel" aria-labelledby="contact-lookup-tab" data-contact-view="lookup" hidden>
 			<div class="contact-lookup-heading">
 				<h3>{ct("查询联系进度")}</h3>
 				<p>{ct("输入回执上的联系编号和查询密钥。结果只显示处理状态和站主给您的说明。")}</p>
@@ -170,35 +163,42 @@ const fallbackMailto = contactEmail
 			</form>
 			<p class="contact-lookup-result" data-contact-lookup-result role="status" aria-live="polite"></p>
 		</div>
-	</section>
+	</dialog>
 </div>
 
 <script>
-import { clientText as ct } from '../i18n/client';
+	import { clientText as ct } from '../i18n/client';
 
-	const contactRoot = document.querySelector<HTMLElement>('[data-contact-widget]');
-	const contactLauncher = contactRoot?.querySelector<HTMLButtonElement>('[data-contact-launcher]');
-	let contactModulePromise: Promise<unknown> | undefined;
-	const loadContactModule = () => contactModulePromise ??= import('../scripts/contact-widget');
+	const widget = document.querySelector<HTMLElement>('[data-contact-widget]')!;
+	const panel = widget.querySelector<HTMLDialogElement>('[data-contact-panel]')!;
+	const triggers = document.querySelectorAll<HTMLButtonElement>('[data-contact-launcher], [data-contact-open]');
+	let loading: Promise<unknown> | undefined;
+	const loadContact = () => loading ??= import('../scripts/contact-widget');
+	const warmUp = () => { void loadContact().catch(() => { loading = undefined; }); };
 
-	contactLauncher?.addEventListener('pointerenter', () => { void loadContactModule(); }, { once: true });
-	contactLauncher?.addEventListener('focus', () => { void loadContactModule(); }, { once: true });
-	contactLauncher?.addEventListener('click', async (event) => {
-		if (contactRoot?.dataset.ready === 'true') return;
-		event.preventDefault();
-		try {
-			await loadContactModule();
-			contactLauncher.click();
-		} catch {
-			contactModulePromise = undefined;
-			const panel = contactRoot?.querySelector<HTMLElement>('[data-contact-panel]');
-			const service = contactRoot?.querySelector<HTMLElement>('[data-contact-service]');
-			const fallback = contactRoot?.querySelector<HTMLElement>('[data-contact-fallback]');
-			if (panel) panel.hidden = false;
-			if (service) service.textContent = ct('联系功能没有加载完成，请稍后重试。');
-			if (fallback) fallback.hidden = false;
-			contactLauncher.setAttribute('aria-expanded', 'true');
-		}
+	// 外层负责开关，即使留言程序下载失败也能退出并选择备用联系方式。
+	for (const trigger of triggers) {
+		trigger.hidden = false;
+		trigger.addEventListener('pointerenter', warmUp, { once: true });
+		trigger.addEventListener('focus', warmUp, { once: true });
+		trigger.addEventListener('click', async () => {
+			if (panel.open) return;
+			panel.showModal();
+			panel.scrollTop = 0;
+			trigger.setAttribute('aria-expanded', 'true');
+			try {
+				await loadContact();
+				if (panel.open) widget.dispatchEvent(new Event('contact-open'));
+			} catch {
+				loading = undefined;
+				widget.querySelector<HTMLElement>('[data-contact-service]')!.textContent = ct('联系功能没有加载完成，请稍后重试。');
+				widget.querySelector<HTMLElement>('[data-contact-fallback]')!.hidden = false;
+			}
+		});
+	}
+	panel.querySelector('[data-contact-close]')?.addEventListener('click', () => panel.close());
+	panel.addEventListener('close', () => {
+		for (const trigger of triggers) trigger.setAttribute('aria-expanded', 'false');
 	});
 </script>
 
@@ -206,7 +206,7 @@ import { clientText as ct } from '../i18n/client';
 	/* 联系入口改为页脚的小型文字入口；只有面板打开时才固定在右下角。 */
 	.contact-widget {
 		display: inline-flex;
-		font-family: var(--site-text-font);
+		font-family: var(--site-ui-font);
 	}
 
 	.contact-launcher {
@@ -236,8 +236,19 @@ import { clientText as ct } from '../i18n/client';
 		text-decoration-color: currentColor;
 	}
 
+	.contact-panel::backdrop {
+		background: rgb(39 32 22 / 28%);
+	}
+	:global(html:has(.contact-panel[open])) { overflow: hidden; }
 	.contact-panel {
 		position: fixed;
+		inset: auto;
+		margin: 0;
+		max-width: none;
+		overscroll-behavior: contain;
+		overflow-wrap: anywhere;
+		scroll-padding-top: 6rem;
+		font-family: var(--site-ui-font);
 		right: max(16px, env(safe-area-inset-right));
 		bottom: max(16px, env(safe-area-inset-bottom));
 		z-index: 70;
@@ -253,35 +264,34 @@ import { clientText as ct } from '../i18n/client';
 	}
 
 	.contact-heading {
+		position: sticky;
+		top: -1.25rem;
+		z-index: 1;
+		padding-block: .6rem;
+		margin-top: -.6rem;
+		background: var(--site-paper);
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: 0.75rem;
 	}
 
-	.contact-heading p,
 	.contact-heading h2,
-	.contact-intro,
 	.contact-service,
 	.contact-feedback,
 	.contact-lookup-result {
 		margin: 0;
 	}
 
-	.contact-heading p {
-		color: var(--site-ink);
-		font-size: var(--site-text-micro);
-		letter-spacing: 0.12em;
-	}
-
 	.contact-heading h2 {
-		margin-top: 0.2rem;
-		font-size: 1.45rem;
+		margin: 0;
+		font-size: 1.4rem;
 		font-weight: 500;
-		letter-spacing: 0.1em;
+		letter-spacing: .05em;
 	}
 
 	.contact-close {
+		flex: none;
 		display: grid;
 		place-items: center;
 		width: 2.5rem;
@@ -297,12 +307,12 @@ import { clientText as ct } from '../i18n/client';
 	.contact-view-tabs {
 		display: flex;
 		gap: 1.2rem;
-		margin-top: 0.8rem;
+		margin-top: 0;
 		border-bottom: 1px solid #c5bcad;
 	}
 
 	.contact-view-tabs button {
-		min-height: 2.45rem;
+		min-height: 2.75rem;
 		padding: 0.35rem 0;
 		color: #70685c;
 		background: transparent;
@@ -318,23 +328,26 @@ import { clientText as ct } from '../i18n/client';
 		border-bottom-color: var(--site-ink);
 	}
 
-	.contact-intro,
 	.contact-service,
 	.contact-unavailable,
 	.contact-fallback p,
 	.contact-lookup-heading p {
 		color: #6c6458;
-		font-size: 0.75rem;
+		font-size: .8125rem;
 		line-height: 1.75;
-	}
-
-	.contact-intro {
-		margin-top: 0.85rem;
 	}
 
 	.contact-service {
 		min-height: 1.3rem;
 		margin-top: 0.35rem;
+	}
+
+	.contact-service[data-available] {
+		position: absolute;
+		clip-path: inset(50%);
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
 	}
 
 	.contact-service[data-unavailable] {
@@ -379,15 +392,15 @@ import { clientText as ct } from '../i18n/client';
 	}
 
 	.contact-categories button[aria-pressed='true'] {
-		color: var(--site-ink);
-		background: rgba(44, 40, 35, 0.08);
-		border-color: var(--site-ink);
+		color: var(--site-accent);
+		background: #f6eae0;
+		border-color: var(--site-accent);
 	}
 
-	.contact-categories .site-icon {
-		width: 0.95rem;
-		height: 0.95rem;
-		margin-top: 0.05rem;
+	.contact-categories :global(.site-icon) {
+		width: 1rem;
+		height: 1rem;
+		margin-top: .1rem;
 	}
 
 	.contact-categories span,
@@ -398,15 +411,15 @@ import { clientText as ct } from '../i18n/client';
 	}
 
 	.contact-categories strong {
-		font-size: 0.75rem;
+		font-size: 0.875rem;
 		font-weight: 500;
 		line-height: 1.4;
 	}
 
 	.contact-categories small {
 		margin-top: 0.15rem;
-		color: #776f63;
-		font-size: 0.66rem;
+		color: var(--site-muted);
+		font-size: 0.8125rem;
 		line-height: 1.4;
 	}
 
@@ -420,13 +433,13 @@ import { clientText as ct } from '../i18n/client';
 	}
 
 	.contact-context strong {
-		font-size: 0.76rem;
+		font-size: .8125rem;
 		font-weight: 500;
 	}
 
 	.contact-context span {
 		color: #6a6154;
-		font-size: 0.7rem;
+		font-size: .8125rem;
 		line-height: 1.55;
 	}
 
@@ -435,14 +448,14 @@ import { clientText as ct } from '../i18n/client';
 		display: grid;
 		gap: 0.3rem;
 		margin-top: 0.7rem;
-		font-size: 0.75rem;
+		font-size: .8125rem;
 		line-height: 1.5;
 	}
 
 	#contact-form label > span small {
 		margin-left: 0.3rem;
-		color: #82796c;
-		font-size: 0.67rem;
+		color: var(--site-muted);
+		font-size: .8125rem;
 		font-weight: 400;
 	}
 
@@ -452,13 +465,13 @@ import { clientText as ct } from '../i18n/client';
 	[data-contact-lookup-form] input {
 		width: 100%;
 		min-width: 0;
-		min-height: 2.45rem;
+		min-height: 2.75rem;
 		padding: 0.55rem 0.62rem;
 		color: #3b362f;
 		background: rgba(255, 253, 247, 0.56);
 		border: 1px solid #b8ae9d;
 		border-radius: 2px;
-		font: 0.76rem/1.65 system-ui, "Microsoft YaHei", sans-serif;
+		font: .9375rem/1.6 var(--site-ui-font);
 	}
 
 	#contact-form textarea {
@@ -467,8 +480,8 @@ import { clientText as ct } from '../i18n/client';
 
 	.contact-count {
 		justify-self: end;
-		color: #7b7265;
-		font: 0.67rem/1.4 system-ui, "Microsoft YaHei", sans-serif;
+		color: var(--site-muted);
+		font: .8125rem/1.5 var(--site-ui-font);
 	}
 
 	.contact-row {
@@ -495,7 +508,7 @@ import { clientText as ct } from '../i18n/client';
 
 	.contact-privacy-note p {
 		margin: 0;
-		font-size: 0.69rem;
+		font-size: .8125rem;
 		line-height: 1.65;
 	}
 
@@ -504,7 +517,7 @@ import { clientText as ct } from '../i18n/client';
 		align-items: flex-start;
 		gap: 0.45rem;
 		color: #625a4f;
-		font-size: 0.7rem;
+		font-size: .8125rem;
 		line-height: 1.6;
 	}
 
@@ -537,7 +550,7 @@ import { clientText as ct } from '../i18n/client';
 	.contact-fallback a {
 		color: var(--site-ink);
 		font: inherit;
-		font-size: 0.7rem;
+		font-size: .8125rem;
 		text-underline-offset: 0.25em;
 	}
 
@@ -554,7 +567,7 @@ import { clientText as ct } from '../i18n/client';
 		min-height: 1.2rem;
 		margin-top: 0.45rem;
 		color: #8a3d2f;
-		font-size: 0.72rem;
+		font-size: .8125rem;
 		line-height: 1.65;
 		white-space: pre-wrap;
 	}
@@ -569,7 +582,7 @@ import { clientText as ct } from '../i18n/client';
 	.contact-receipt > p:first-child {
 		margin: 0;
 		color: #65715f;
-		font-size: 0.69rem;
+		font-size: .8125rem;
 		letter-spacing: 0.08em;
 	}
 
@@ -584,7 +597,7 @@ import { clientText as ct } from '../i18n/client';
 		grid-template-columns: 4.5rem minmax(0, 1fr);
 		gap: 0.45rem;
 		margin: 0.75rem 0 0;
-		font-size: 0.7rem;
+		font-size: .8125rem;
 		line-height: 1.6;
 	}
 
@@ -597,7 +610,7 @@ import { clientText as ct } from '../i18n/client';
 	.contact-receipt-note {
 		margin: 0.65rem 0 0;
 		color: #62695d;
-		font-size: 0.68rem;
+		font-size: .8125rem;
 		line-height: 1.65;
 	}
 
@@ -660,6 +673,7 @@ import { clientText as ct } from '../i18n/client';
 			padding: 1rem;
 		}
 
+		.contact-heading { top: -1rem; }
 		.contact-launcher {
 			min-height: 2.75rem;
 		}
@@ -672,8 +686,16 @@ import { clientText as ct } from '../i18n/client';
 		}
 	}
 
+	:global(html:not(:lang(zh))) .contact-row,
+	:global(html:not(:lang(zh))) .contact-categories {
+		grid-template-columns: 1fr;
+	}
+	:global(html:not(:lang(zh))) .contact-categories button {
+		min-height: 44px;
+	}
+
 	@media (max-width: 370px) {
-		.contact-categories .site-icon {
+		.contact-categories :global(.site-icon) {
 			display: none;
 		}
 

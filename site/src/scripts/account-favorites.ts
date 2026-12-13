@@ -2,7 +2,7 @@ import { clientText as ct, clientLocale, clientPath, clientError } from '../i18n
 // 我的收藏：读取自己的收藏编号，与公开档案摘要合并展示。
 // 摘要来自公开数据；不在摘要里的编号（例如已经撤下）显示为「暂不可查看」，不展示任何缓存图片。
 
-import { accountFetch, setStatus, toggle } from './account-client';
+import { accountFetch, setStatus, showAccountLoadError, toggle } from './account-client';
 
 interface PublicRecord {
 	id: string;
@@ -33,7 +33,12 @@ const renderCard = (itemId: string, record: PublicRecord | undefined, createdAt:
 		image.alt = record.title ? ct("{0} 的封面", {"0": (record.title)}) : ct('档案封面');
 		image.loading = 'lazy';
 		image.decoding = 'async';
-		card.append(image);
+		const cover = document.createElement('a');
+		cover.href = record.href;
+		cover.className = 'account-card-cover';
+		cover.tabIndex = -1;
+		cover.append(image);
+		card.append(cover);
 	} else {
 		const placeholder = document.createElement('span');
 		placeholder.className = 'account-card-placeholder';
@@ -89,15 +94,16 @@ const renderCard = (itemId: string, record: PublicRecord | undefined, createdAt:
 
 const load = async () => {
 	try {
-		const [favorites, summary] = await Promise.all([
-			accountFetch('/api/account/favorites'),
-			fetch(clientPath('/records.json'), { headers: { Accept: 'application/json' } })
-				.then((response) => (response.ok ? response.json() : { records: [] }))
-				.catch(() => ({ records: [] })),
-		]);
-		const index = new Map<string, PublicRecord>();
-		for (const record of (summary?.records ?? []) as PublicRecord[]) index.set(record.id, record);
+		const favorites = await accountFetch('/api/account/favorites');
 		const items = (favorites.items ?? []) as Array<{ item_id: string; created_at: string }>;
+		const index = new Map<string, PublicRecord>();
+		if (items.length) {
+			// 摘要加载失败时不能据此判定收藏已被撤下。
+			const response = await fetch(clientPath('/records.json'), { signal: AbortSignal.timeout(15000) }).catch(() => null);
+			const summary = response?.ok ? await response.json().catch(() => null) : null;
+			if (!Array.isArray(summary?.records)) throw new Error(ct('暂时无法读取收藏。'));
+			for (const record of summary.records) index.set(record.id, record);
+		}
 		toggle(loading, false);
 		toggle(content, true);
 		if (counter) counter.textContent = String(items.length);
@@ -111,7 +117,8 @@ const load = async () => {
 			toggle(unauthenticated, true);
 			return;
 		}
-		setStatus(status, error instanceof Error ? clientError(error.message) : ct('暂时无法读取收藏。'), 'error');
+		toggle(loading?.parentElement ?? null, false);
+		showAccountLoadError(error instanceof Error ? error.message : ct('暂时无法读取收藏。'));
 	}
 };
 

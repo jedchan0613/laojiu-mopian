@@ -1,6 +1,7 @@
 interface ChoiceGroup {
   element: HTMLElement;
   select: HTMLSelectElement;
+  options: Map<string, HTMLOptionElement>;
   buttons: HTMLButtonElement[];
   counts: HTMLElement[];
   search: HTMLInputElement | null;
@@ -19,6 +20,7 @@ export function setupArchiveFilterControls(root: ParentNode = document) {
     groups.push({
       element,
       select,
+      options: new Map(Array.from(select.options, option => [option.value, option])),
       buttons: Array.from(element.querySelectorAll<HTMLButtonElement>('button[data-filter-value]')),
       counts: Array.from(element.querySelectorAll<HTMLElement>('[data-choice-count]')),
       search: element.querySelector<HTMLInputElement>('input[data-choice-search]'),
@@ -28,15 +30,16 @@ export function setupArchiveFilterControls(root: ParentNode = document) {
   }
 
   const filterChoices = (group: ChoiceGroup) => {
-    const query = normalizedLabel(group.search?.value ?? '');
-    const options = new Map(Array.from(group.select.options, option => [option.value, option]));
+    if (!group.search) return;
+    const query = normalizedLabel(group.search.value);
     let matches = 0;
     for (const button of group.buttons) {
       const value = button.dataset.filterValue ?? '';
-      const option = options.get(value);
+      const option = group.options.get(value);
       const label = option?.label || option?.textContent || '';
       const matchesQuery = !query || normalizedLabel(label).includes(query);
-      button.hidden = value !== '' && !matchesQuery;
+      const hide = value !== '' && !matchesQuery;
+      if (button.hidden !== hide) button.hidden = hide;
       if (value !== '' && matchesQuery && !button.disabled) matches += 1;
     }
     if (group.empty) group.empty.hidden = !query || matches > 0;
@@ -44,17 +47,18 @@ export function setupArchiveFilterControls(root: ParentNode = document) {
 
   const sync = () => {
     for (const group of groups) {
-      const options = new Map(Array.from(group.select.options, option => [option.value, option]));
       for (const button of group.buttons) {
         const value = button.dataset.filterValue ?? '';
-        const option = options.get(value);
-        button.setAttribute('aria-pressed', String(group.select.value === value));
-        button.disabled = !option || option.disabled || group.select.disabled;
+        const option = group.options.get(value);
+        const pressed = String(group.select.value === value);
+        if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+        const disabled = !option || option.disabled || group.select.disabled;
+        if (button.disabled !== disabled) button.disabled = disabled;
       }
       const label = group.select.selectedOptions[0]?.textContent?.trim() ?? '';
       const labelContainer = group.sortMenu ?? group.element;
       for (const currentLabel of labelContainer.querySelectorAll<HTMLElement>('[data-choice-label]')) {
-        currentLabel.textContent = label;
+        if (currentLabel.textContent !== label) currentLabel.textContent = label;
       }
       filterChoices(group);
     }
@@ -66,11 +70,10 @@ export function setupArchiveFilterControls(root: ParentNode = document) {
       const button = (event.target as Element | null)?.closest?.<HTMLButtonElement>('button[data-filter-value]');
       if (!button || !group.buttons.includes(button) || button.disabled || button.hidden) return;
       const value = button.dataset.filterValue ?? '';
-      const option = Array.from(group.select.options).find(candidate => candidate.value === value);
+      const option = group.options.get(value);
       if (!option || option.disabled || group.select.disabled) return;
       group.select.value = value;
       group.select.dispatchEvent(new Event('change', { bubbles: true }));
-      sync();
       if (group.sortMenu) {
         group.sortMenu.open = false;
         group.sortMenu.querySelector<HTMLElement>('summary')?.focus();
@@ -121,6 +124,12 @@ export function setupArchiveFilterControls(root: ParentNode = document) {
     }
   };
 
+  const clearSearches = () => {
+    for (const group of groups) {
+      if (group.search) group.search.value = '';
+    }
+  };
+
   sync();
-  return { sync, focus, showCounts };
+  return { sync, focus, showCounts, clearSearches };
 }

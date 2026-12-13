@@ -1,4 +1,5 @@
 import { clientText as ct, clientLocale, clientError } from '../i18n/client';
+import { canonicalPath } from '../i18n/routing';
 type ContactReceipt = { id: string; key: string; created_at: string };
 type ContactConfig = { available: boolean; consent_version: string };
 
@@ -7,9 +8,7 @@ const root = document.querySelector<HTMLElement>('[data-contact-widget]');
 if (root && root.dataset.ready !== 'true') {
 	root.dataset.ready = 'true';
 	const $ = <T extends Element>(selector: string) => root.querySelector<T>(selector)!;
-	const launcher = $<HTMLButtonElement>('[data-contact-launcher]');
-	const panel = $<HTMLElement>('[data-contact-panel]');
-	const closeButton = $<HTMLButtonElement>('[data-contact-close]');
+	const panel = $<HTMLDialogElement>('[data-contact-panel]');
 	const service = $<HTMLElement>('[data-contact-service]');
 	const fields = $<HTMLFieldSetElement>('[data-contact-fields]');
 	const form = $<HTMLFormElement>('[data-contact-form]');
@@ -75,22 +74,11 @@ if (root && root.dataset.ready !== 'true') {
 		}
 	};
 
-	const setOpen = (open: boolean) => {
-		panel.hidden = !open;
-		launcher.setAttribute('aria-expanded', String(open));
-		if (open) {
-			if (!serviceCheckStarted) {
-				serviceCheckStarted = true;
-				void checkService();
-			}
-			requestAnimationFrame(() => closeButton.focus());
-		}
-		else launcher.focus();
-	};
-
 	const setView = (view: 'compose' | 'lookup') => {
 		root.querySelectorAll<HTMLButtonElement>('[data-contact-view-button]').forEach((button) => {
-			button.setAttribute('aria-selected', String(button.dataset.contactViewButton === view));
+			const active = button.dataset.contactViewButton === view;
+			button.setAttribute('aria-selected', String(active));
+			button.tabIndex = active ? 0 : -1;
 		});
 		root.querySelectorAll<HTMLElement>('[data-contact-view]').forEach((section) => {
 			section.hidden = section.dataset.contactView !== view;
@@ -134,7 +122,7 @@ if (root && root.dataset.ready !== 'true') {
 		form.hidden = true;
 		receiptSection.hidden = false;
 		try { sessionStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* 回执仍可在当前页面查看。 */ }
-		requestAnimationFrame(() => receiptSection.focus());
+		if (panel.open) requestAnimationFrame(() => receiptSection.focus());
 	};
 
 	const checkService = async () => {
@@ -145,24 +133,35 @@ if (root && root.dataset.ready !== 'true') {
 			fields.disabled = false;
 			service.textContent = config.available ? ct('私密联系通道可用。') : ct('联系通道暂时不可用。');
 			service.removeAttribute('data-unavailable');
+			service.setAttribute('data-available', '');
 			fallback.hidden = true;
 		} catch {
+			serviceCheckStarted = false;
 			consentVersion = '';
 			fields.disabled = true;
 			service.textContent = ct('私密联系通道暂时不可用，请稍后再试。');
+			service.removeAttribute('data-available');
 			service.setAttribute('data-unavailable', '');
 			fallback.hidden = false;
 		}
 	};
 
-	launcher.addEventListener('click', () => setOpen(panel.hidden));
-	closeButton.addEventListener('click', () => setOpen(false));
-	document.addEventListener('keydown', (event) => {
-		if (event.key === 'Escape' && !panel.hidden) setOpen(false);
+	root.addEventListener('contact-open', () => {
+		if (serviceCheckStarted) return;
+		serviceCheckStarted = true;
+		void checkService();
 	});
 
-	root.querySelectorAll<HTMLButtonElement>('[data-contact-view-button]').forEach((button) => {
+	const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-contact-view-button]')];
+	tabs.forEach((button, index) => {
 		button.addEventListener('click', () => setView(button.dataset.contactViewButton === 'lookup' ? 'lookup' : 'compose'));
+		button.addEventListener('keydown', event => {
+			if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+			event.preventDefault();
+			const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : 1 - index;
+			tabs[next].focus();
+			tabs[next].click();
+		});
 	});
 	root.querySelectorAll<HTMLButtonElement>('[data-contact-category-button]').forEach((button) => {
 		button.addEventListener('click', () => setCategory(button.dataset.contactCategoryButton ?? 'privacy'));
@@ -218,29 +217,42 @@ if (root && root.dataset.ready !== 'true') {
 		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	});
 
-	$<HTMLButtonElement>('[data-contact-open-lookup]').addEventListener('click', () => setView('lookup'));
+	$<HTMLButtonElement>('[data-contact-open-lookup]').addEventListener('click', () => {
+		setView('lookup');
+		lookupId.focus();
+	});
 
+	// 修改编号后不再显示上一封来信的结果，忽略在途的旧回复。
+	let lookupVersion = 0;
+	lookupForm.addEventListener('input', () => {
+		lookupVersion++;
+		lookupResult.textContent = '';
+	});
 	lookupForm.addEventListener('submit', async (event) => {
 		event.preventDefault();
 		const button = lookupForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 		if (button.disabled) return;
 		button.disabled = true;
+		const version = ++lookupVersion;
 		lookupResult.textContent = ct('正在查询…');
 		try {
 			const result = await jsonRequest('/api/contact/lookup', {
 				id: lookupId.value.trim().toUpperCase(),
 				key: lookupKey.value.trim(),
 			});
+			if (version !== lookupVersion) return;
 			lookupResult.textContent = `${ct(result.status_label)}${result.message ? ct("\n站主的说明：{0}", {"0": (result.message)}) : ct('\n暂时还没有新的说明。')}`;
 		} catch (error) {
+			if (version !== lookupVersion) return;
 			lookupResult.textContent = error instanceof Error ? clientError(error.message) : ct('查询失败，请稍后重试。');
 		} finally {
 			button.disabled = false;
 		}
 	});
 
-	pagePathInput.value = `${location.pathname}${location.search}`.slice(0, 500);
-	const archiveId = location.pathname.match(/^\/(?:en\/)?archive\/(LJM-[A-Z0-9-]+)\/?$/)?.[1];
+	// 来信只附页面路径，排除搜索词、登录跳转和其他查询参数。
+	pagePathInput.value = location.pathname.slice(0, 500);
+	const archiveId = canonicalPath(location.pathname).match(/^\/archive\/(LJM-[A-Z0-9-]+)\/?$/)?.[1];
 	if (archiveId) {
 		const reference = referenceField.querySelector<HTMLInputElement>('input');
 		if (reference) reference.value = archiveId;

@@ -59,7 +59,7 @@ const randomRecordIds = discoverableArchiveItems
     justify-items: start;
     max-width: 42rem;
     margin: 0 auto;
-    padding: clamp(4.25rem, 10vw, 7.5rem) 0 clamp(2rem, 5vw, 4rem);
+    padding: clamp(2.25rem, 6vw, 5rem) 0 clamp(2rem, 5vw, 4rem);
   }
 
   .not-found-mark {
@@ -133,14 +133,15 @@ const randomRecordIds = discoverableArchiveItems
   }
 
   .not-found-search input {
-    flex: 1 1 14rem;
+    flex: 1 1 12rem;
+    min-width: 0;
     min-height: 44px;
     padding: 0.65rem 0.85rem;
     color: #3b362f;
     background: var(--site-paper);
     border: 1px solid var(--site-border-soft);
     border-radius: 0;
-    font: 0.95rem/1.6 var(--site-ui-font);
+    font: 1rem/1.6 var(--site-ui-font);
   }
 
   .not-found-search input:focus {
@@ -150,7 +151,7 @@ const randomRecordIds = discoverableArchiveItems
   }
 
   .not-found-search input::placeholder {
-    color: #8b8274;
+    color: var(--site-muted);
     opacity: 1;
   }
 

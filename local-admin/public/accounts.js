@@ -5,6 +5,16 @@ const message = document.querySelector('#desk-message');
 const statsBox = document.querySelector('#account-stats');
 const userList = document.querySelector('#user-list');
 const requestList = document.querySelector('#request-list');
+const editedRequests = new Map();
+const userStatuses = { active: '正常', suspended: '已暂停', pending_deletion: '注销处理中', deleted: '已注销' };
+let loadSequence = 0;
+
+window.addEventListener('beforeunload', event => {
+	if (editedRequests.size) {
+		event.preventDefault();
+		event.returnValue = '';
+	}
+});
 
 const say = (text, tone = '') => {
 	if (!message) return;
@@ -68,6 +78,7 @@ const renderUsers = (users) => {
 	}
 	for (const user of users) {
 		const card = element('article', 'account-admin-card');
+		card.setAttribute('role', 'listitem');
 		card.dataset.status = user.status;
 		const title = element('h3', '', user.nickname || '（未设置昵称）');
 		title.append(element('span', 'account-admin-badge', user.status_label));
@@ -84,7 +95,7 @@ const renderUsers = (users) => {
 				restore.disabled = true;
 				try {
 					await request(`/api/account-admin/users/${user.id}/status`, { method: 'POST', body: { status: 'active', reason: '' } });
-					say(`已恢复账号 ${user.nickname || user.email}。`, '');
+					say(`已恢复账号 ${user.nickname || user.email}。`, 'success');
 					await load();
 				} catch (error) {
 					restore.disabled = false;
@@ -102,7 +113,7 @@ const renderUsers = (users) => {
 				suspend.disabled = true;
 				try {
 					await request(`/api/account-admin/users/${user.id}/status`, { method: 'POST', body: { status: 'suspended', reason } });
-					say(`已暂停账号 ${user.nickname || user.email}，该账号的全部登录凭证已撤销。`, '');
+					say(`已暂停账号 ${user.nickname || user.email}，该账号的全部登录凭证已撤销。`, 'success');
 					await load();
 				} catch (error) {
 					suspend.disabled = false;
@@ -118,18 +129,25 @@ const renderUsers = (users) => {
 
 const renderRequests = (requests) => {
 	if (!requestList) return;
+	// 多份申请可同时填写。刷新列表时，仅在当前页面保留尚未提交的表单。
+	const focused = requestList.contains(document.activeElement) ? document.activeElement : null;
 	requestList.replaceChildren();
-	if (!requests.length) {
+	if (!requests.length && !editedRequests.size) {
 		requestList.append(element('p', 'account-admin-empty', '目前没有待处理的人工申请。'));
 		return;
 	}
 	for (const item of requests) {
+		if (editedRequests.has(item.id)) {
+			requestList.append(editedRequests.get(item.id));
+			continue;
+		}
 		const card = element('article', 'account-admin-card');
+		card.setAttribute('role', 'listitem');
 		card.dataset.status = item.status;
 		const title = element('h3', '', `${item.kind_label} · ${item.id}`);
 		title.append(element('span', 'account-admin-badge', item.status_label));
 		card.append(title);
-		card.append(element('p', 'account-admin-meta', `账号：${item.user_nickname || '（未知）'}（${item.user_status || '—'}）· 提交于 ${formatTime(item.created_at)}`));
+		card.append(element('p', 'account-admin-meta', `账号：${item.user_nickname || '（未知）'}（${userStatuses[item.user_status] ?? item.user_status ?? '—'}）· 提交于 ${formatTime(item.created_at)}`));
 		if (item.public_message) card.append(element('p', 'account-admin-meta', `给用户的说明：${item.public_message}`));
 		if (item.admin_note) card.append(element('p', 'account-admin-meta', `内部备注：${item.admin_note}`));
 
@@ -167,8 +185,19 @@ const renderRequests = (requests) => {
 		const actions = element('div', 'account-admin-actions');
 		const save = element('button', '', '保存处理结果');
 		save.type = 'button';
+		save.className = 'primary';
+		const pending = element('span', 'account-admin-pending', '尚未保存');
+		pending.hidden = true;
+		card.addEventListener('input', () => {
+			const changed = select.value !== item.status || publicInput.value !== (item.public_message ?? '') || noteInput.value !== (item.admin_note ?? '');
+			if (changed) editedRequests.set(item.id, card);
+			else editedRequests.delete(item.id);
+			pending.hidden = !changed;
+		});
 		save.addEventListener('click', async () => {
-			save.disabled = true;
+			editedRequests.set(item.id, card);
+			card.inert = true;
+			say('正在保存申请处理结果…');
 			try {
 				await request(`/api/account-admin/requests/${item.id}/review`, {
 					method: 'POST',
@@ -178,36 +207,50 @@ const renderRequests = (requests) => {
 						admin_note: noteInput.value,
 					},
 				});
-				say(`申请 ${item.id} 已更新为「${select.options[select.selectedIndex].textContent}」。`, '');
+				editedRequests.delete(item.id);
+				pending.hidden = true;
+				say(`申请 ${item.id} 已更新为「${select.options[select.selectedIndex].textContent}」。`, 'success');
 				await load();
 			} catch (error) {
-				save.disabled = false;
+				pending.hidden = false;
 				say(error instanceof Error ? error.message : '操作没有完成。', 'error');
+			} finally {
+				card.inert = false;
 			}
 		});
-		actions.append(save);
+		actions.append(save, pending);
 		card.append(actions);
 		requestList.append(card);
 	}
+	for (const card of editedRequests.values()) {
+		if (!card.isConnected) requestList.append(card);
+	}
+	if (focused?.isConnected) focused.focus({ preventScroll: true });
 };
 
 const load = async () => {
+	const ticket = ++loadSequence;
 	try {
 		const [summary, users, requests] = await Promise.all([
 			request('/api/account-admin/summary'),
 			request('/api/account-admin/users'),
 			request('/api/account-admin/requests'),
 		]);
+		if (ticket !== loadSequence) return;
 		renderStats(summary);
 		renderUsers(users.users ?? []);
 		renderRequests(requests.requests ?? []);
-		if (!message?.textContent) say(`读取于 ${new Date().toLocaleTimeString('zh-CN')}。`);
+		if (message?.dataset.tone !== 'success') say(editedRequests.size ? '已刷新，保留了当前页尚未保存的申请内容。' : '');
 	} catch (error) {
+		if (ticket !== loadSequence) return;
 		say(error instanceof Error ? error.message : '暂时无法读取账号数据。', 'error');
 	}
 };
 
-document.querySelector('#refresh-accounts')?.addEventListener('click', () => void load());
+document.querySelector('#refresh-accounts')?.addEventListener('click', () => {
+	say('正在读取账号与申请…');
+	void load();
+});
 void load();
 
 export {};

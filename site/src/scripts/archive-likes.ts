@@ -16,14 +16,12 @@ const loadingItems = new Set<string>();
 // 记录单条数据异常的档案：只让这一件的按钮显示“暂不可用”，不再拖垮整批，也不再反复重试。
 const brokenItems = new Set<string>();
 
-function listedItemIds() {
-	const fromButtons = buttons
-		.map((button) => button.dataset.itemId)
-		.filter((itemId): itemId is string => Boolean(itemId));
-	const fromList = [...document.querySelectorAll<HTMLElement>('[data-archive-id]')]
+// 目录没有逐件点赞按钮。仅在访客选择“最多点赞”时加载排序所需的计数。
+export function loadArchiveLikeCounts() {
+	const itemIds = [...document.querySelectorAll<HTMLElement>('[data-archive-id]')]
 		.map((element) => element.dataset.archiveId)
 		.filter((itemId): itemId is string => Boolean(itemId));
-	return [...new Set([...fromButtons, ...fromList])];
+	return loadItemStates(itemIds);
 }
 
 function buttonsFor(itemId: string) {
@@ -88,12 +86,14 @@ async function requestJson(url: string, init?: RequestInit) {
 async function loadItemStates(itemIds: string[]) {
 	const pendingItemIds = [...new Set(itemIds)]
 		.filter((itemId) => itemId && !states.has(itemId) && !loadingItems.has(itemId) && !brokenItems.has(itemId));
-	if (pendingItemIds.length === 0) return;
+	if (pendingItemIds.length === 0) return true;
 	for (const itemId of pendingItemIds) loadingItems.add(itemId);
 	try {
 		for (let index = 0; index < pendingItemIds.length; index += maxItemsPerRequest) {
 			const batch = pendingItemIds.slice(index, index + maxItemsPerRequest);
-			const payload = await requestJson(`/api/likes?items=${encodeURIComponent(batch.join(','))}`) as {
+			const payload = await requestJson(`/api/likes?items=${encodeURIComponent(batch.join(','))}`, {
+				signal: AbortSignal.timeout(15000),
+			}) as {
 				items?: Record<string, LikeState>;
 			};
 			for (const itemId of batch) {
@@ -105,16 +105,17 @@ async function loadItemStates(itemIds: string[]) {
 				setState(itemId, state);
 			}
 		}
+		return true;
 	} catch {
 		setUnavailable();
+		return false;
 	} finally {
 		for (const itemId of pendingItemIds) loadingItems.delete(itemId);
 	}
 }
 
 function initializeLikes() {
-	const initialItemIds = listedItemIds();
-	if (buttons.length === 0 && initialItemIds.length === 0) return;
+	if (!buttons.length) return;
 
 	for (const button of buttons) {
 		button.addEventListener('archive-like-target-change', () => {
@@ -157,7 +158,10 @@ function initializeLikes() {
 		});
 	}
 
-	const loadInitialStates = () => { void loadItemStates(initialItemIds); };
+	const loadInitialStates = () => {
+		const itemIds = buttons.map(button => button.dataset.itemId).filter((id): id is string => Boolean(id));
+		void loadItemStates(itemIds);
+	};
 	if (document.readyState === 'complete') window.setTimeout(loadInitialStates, 0);
 	else window.addEventListener('load', loadInitialStates, { once: true });
 }

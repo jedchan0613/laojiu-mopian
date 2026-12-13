@@ -2,7 +2,7 @@ import { clientText as ct, clientLocale, clientPath, clientError } from '../i18n
 // 账户设置：昵称与通知偏好、更换邮箱、退出全部设备、数据导出与注销申请。
 // 敏感操作全部以服务端确认为准；页面不自行宣称申请已经完成。
 
-import { accountFetch, setStatus, toggle } from './account-client';
+import { accountFetch, setStatus, showAccountLoadError, toggle } from './account-client';
 
 const byId = <T extends HTMLElement>(id: string) => document.querySelector<T>(`#${id}`);
 
@@ -70,7 +70,7 @@ const load = async () => {
 			toggle(unauthenticated, true);
 			return;
 		}
-		setStatus(profileStatus, error instanceof Error ? clientError(error.message) : ct('暂时无法读取账号信息。'), 'error');
+		showAccountLoadError(error instanceof Error ? error.message : ct('暂时无法读取账号信息。'));
 	}
 };
 

@@ -52,9 +52,12 @@ const randomRecordIds = publishedViews.map(view => view.id);
     const historyList = historySection?.querySelector<HTMLElement>('[data-view-history-list]');
     const historyClearButton = historySection?.querySelector<HTMLButtonElement>('[data-view-history-clear]');
 
+    let historyRequest = 0;
     const renderViewHistory = async () => {
+      const request = ++historyRequest;
       if (!historySection || !historyList) return;
       const entries = (await readLocalizedViewHistory()).slice(0, 4);
+      if (request !== historyRequest) return;
       historySection.hidden = entries.length === 0;
       historyList.replaceChildren(...entries.map(entry => {
         const item = document.createElement('li');
@@ -94,6 +97,12 @@ const randomRecordIds = publishedViews.map(view => view.id);
       renderViewHistory();
     });
     renderViewHistory();
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) void renderViewHistory();
+    });
+    window.addEventListener('storage', event => {
+      if (event.key === 'ljm-view-history' || event.key === null) void renderViewHistory();
+    });
   </script>
 </BaseLayout>
 

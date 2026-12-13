@@ -10,6 +10,9 @@ if(root){
   const config=JSON.parse(document.getElementById('manual-search-config')!.textContent!);
   let query:Record<string,string>=readManualQuery(location.search),catalog:any=null,pending:Promise<void>|null=null;
   const fields=['q','brand','category','language','kind','region','era','complete','access'];
+  const filters=form.querySelector<HTMLDetailsElement>('.manual-more-filters')!;
+  const clearButton=form.querySelector<HTMLButtonElement>('[data-manual-clear]')!;
+  const hasQuery=()=>Boolean(manualQueryString(query));
   const node=(tag:string,text='',className='')=>{const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;};
   const matchLabels:any={exact:'准确型号',model:'型号吻合，请核对品牌',partial:'型号片段相关',format:'格式相近，请核对',keyword:'关键词相关'};
   const currentListUrl=()=>'/manuals/'+(manualQueryString(query)?'?'+manualQueryString(query):'');
@@ -26,8 +29,11 @@ if(root){
       if((link.dataset.manualCategory??'')===(query.category??''))link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     }
-    const extra=['kind','region','era','complete','access'].some(k=>query[k]);
-    if(extra)(form.querySelector('details') as HTMLDetailsElement).open=true;
+    const selected=Array.from(form.querySelectorAll('select'))
+      .filter(control=>control.value && control.name!=='category')
+      .map(control=>control.selectedOptions[0].textContent);
+    form.querySelector('[data-filter-summary]')!.textContent=selected.length?' · '+selected.join('、'):'';
+    clearButton.hidden=!hasQuery();
   }
   function readControls(){for(const name of fields)query[name]=(form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement).value.slice(0,name==='q'?200:150);}
   function groupElement(group:any,unavailable=false){
@@ -66,8 +72,9 @@ if(root){
       const coverLink=document.createElement('a'),image=document.createElement('img');
       coverLink.className='manual-model-cover';coverLink.href=`/manuals/${encodeURIComponent(coverDocument.manual_key)}/?return=${encodeURIComponent(currentListUrl())}`;
       coverLink.setAttribute('aria-label','阅读'+coverDocument.title);coverLink.dataset.manualLink='';coverLink.dataset.manualKey=coverDocument.manual_key;
-      image.src=cover.src;if(cover.srcset)image.srcset=cover.srcset;
-      image.width=cover.width;image.height=cover.height;image.sizes='(max-width:600px) 84px, 120px';image.alt='说明书扫描封面';image.loading='lazy';image.decoding='async';
+      image.width=cover.width;image.height=cover.height;image.sizes='(max-width:640px) 84px, 120px';image.alt='说明书扫描封面';image.loading='lazy';image.decoding='async';
+      if(cover.srcset)image.srcset=cover.srcset;
+      image.src=cover.src;
       coverLink.append(image);article.append(coverLink);
     }else article.append(mark);
     body.append(list);article.append(body);return article;
@@ -92,7 +99,22 @@ if(root){
     if(found.unavailable.length){const section=node('section','','manual-unavailable');section.append(node('h2','来源暂不可用'),node('p','下列资料暂时没有可用的阅读入口，不计入上方可用数量。'));for(const group of manualResultCards(found.unavailable,true))section.append(groupElement(group,true));fragment.append(section);}
     results.replaceChildren(fragment);results.hidden=false;error.hidden=true;status.textContent='';restorePosition();
   }
-  function update(push=true){readControls();syncControls();const url=currentListUrl();if(url!==location.pathname+location.search)history[push?'pushState':'replaceState'](history.state,'',url);if(catalog)render();else void load();}
+  function update(){
+    readControls();
+    syncControls();
+    const url=currentListUrl();
+    if(url!==location.pathname+location.search)history.pushState(history.state,'',url);
+    return displayResults();
+  }
+  function displayResults(){
+    // 直接浏览时沿用构建好的静态目录。首次带条件查询时才下载索引。
+    if(catalog){render();return;}
+    if(hasQuery())return load();
+    status.textContent='';
+    error.hidden=true;
+    results.hidden=false;
+    restorePosition();
+  }
   async function load(){
     if(pending)return pending;
     pending=(async()=>{
@@ -101,22 +123,46 @@ if(root){
       try{
         if(!/^\/manuals-search\/[a-f0-9]{24}\.json$/.test(config.url)||config.url!==`/manuals-search/${config.version}.json`||typeof config.demo!=='boolean')throw new Error('Invalid manual index');
         const response=await fetch(config.url,{signal:controller.signal,cache:'no-cache'});if(!response.ok)throw new Error('Manual index unavailable');
-        catalog=validateManualSearchIndex(await response.json(),{demo:config.demo});render();
-      }catch{catalog=null;error.hidden=false;results.hidden=true;status.textContent='';}
+        catalog=validateManualSearchIndex(await response.json(),{demo:config.demo});
+        if(hasQuery())render();
+      }catch{catalog=null;error.hidden=!hasQuery();results.hidden=hasQuery();status.textContent='';}
       finally{clearTimeout(timer);pending=null;}
     })();return pending;
   }
-  function clear(){query=readManualQuery('');syncControls();update();}
-  form.addEventListener('submit',event=>{event.preventDefault();update();});
+  function clear(){
+    query=readManualQuery('');
+    filters.open=false;
+    syncControls();
+    update();
+    form.querySelector<HTMLInputElement>('#manual-query')!.focus();
+  }
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const initiator=document.activeElement;
+    await update();
+    if(document.activeElement!==initiator)return;
+    const destination=error.hidden?results:error.querySelector('button')!;
+    destination.focus({preventScroll:true});
+    destination.scrollIntoView({block:'start'});
+  });
+  form.querySelector('#manual-query')!.addEventListener('input',event=>{
+    const value=(event.currentTarget as HTMLInputElement).value;
+    clearButton.hidden=!value && !hasQuery();
+    if(!value && query.q)update();
+  });
   form.querySelectorAll('select').forEach(control=>control.addEventListener('change',()=>update()));
   root.addEventListener('click',event=>{const target=(event.target as HTMLElement).closest<HTMLElement>('[data-manual-clear],[data-manual-retry],[data-manual-link],[data-manual-contact],[data-manual-category]');if(!target)return;
-    if(target.hasAttribute('data-manual-category')){event.preventDefault();readControls();query.category=target.dataset.manualCategory??'';syncControls();update();}
+    if(target.hasAttribute('data-manual-category')){
+      if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+      event.preventDefault();readControls();query.category=target.dataset.manualCategory??'';syncControls();update();
+    }
     if(target.hasAttribute('data-manual-clear'))clear();
     if(target.hasAttribute('data-manual-retry'))void load();
     if(target.hasAttribute('data-manual-contact'))document.querySelector<HTMLButtonElement>('[data-contact-launcher]')?.click();
     if(target.hasAttribute('data-manual-link')){try{sessionStorage.setItem('ljm-manuals-return',JSON.stringify({url:location.pathname+location.search,scroll:window.scrollY,at:Date.now()}));}catch{/*无存储不影响导航*/}}
   });
-  window.addEventListener('popstate',()=>{query=readManualQuery(location.search);syncControls();render();});
-  window.addEventListener('pageshow',()=>{if(catalog)restorePosition();});
-  syncControls();void load();
+  window.addEventListener('popstate',()=>{query=readManualQuery(location.search);syncControls();displayResults();});
+  window.addEventListener('pageshow',()=>{if(!results.hidden)restorePosition();});
+  syncControls();
+  displayResults();
 }

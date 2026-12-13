@@ -26,3 +26,23 @@
   .medicine-mobile { display:inline-block; margin-bottom:.7rem; }
   .medicine-company { grid-template-columns:minmax(0,1fr); }
 }
+
+.editor-heading > *, .history-row > *, .form-grid > *, .repeater-head > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.manual-desk :is(.eyebrow, .record-count, .record-button small, .editor-key) { font-size: .82rem; }
+.manual-desk :is(input, textarea, select, button, summary, .editor) { scroll-margin-block: 4rem 1rem; }
+.manual-desk #message { max-height: 25vh; overflow: auto; overflow-wrap: anywhere; }
+.manual-desk .record-button:focus-visible { outline-offset: -3px; }
+@media (min-width: 641px) {
+  .library { max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; overflow-y: auto; }
+  .library > :not(#library-list, #medicine-list) { flex-shrink: 0; }
+  .library :is(#library-list, #medicine-list) { min-height: 7rem; }
+}
+@media (max-width: 850px) {
+  .manual-desk :is(input:not([type=checkbox]), textarea, select) { font-size: 16px; }
+  .manual-desk :is(button, .desk-header a, summary) { min-height: 44px; }
+  .manual-desk .desk-header a { display: inline-flex; align-items: center; }
+  .manual-desk .tabs button { padding-inline: .3rem; }
+}

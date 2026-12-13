@@ -10,7 +10,7 @@ const cover=coverDocument&&manualsPreviews[coverDocument.manual_key];
 const destination=(key:string)=>`/manuals/${key}/${returnTo?'?return='+encodeURIComponent(returnTo):''}`;
 ---
 <article class:list={['manual-model',{ 'manual-model--unavailable':unavailable }]} data-manual-model={model?.model_key} data-manual-medicine={medicine?.medicine_key} id={anchorId}>
-  {cover?<a class="manual-model-cover" href={destination(coverDocument.manual_key)} aria-label={`阅读${coverDocument.title}`} data-manual-link data-manual-key={coverDocument.manual_key}><img src={cover.src} srcset={cover.srcset||undefined} width={cover.width} height={cover.height} sizes="(max-width:600px) 84px, 120px" loading="lazy" decoding="async" alt="说明书扫描封面"/></a>:<div class="manual-model-mark" aria-hidden="true"><span>{medicine?'药品':'说明'}</span><small>{medicine?.dosage_form||model?.model_text}</small></div>}
+  {cover?<a class="manual-model-cover" href={destination(coverDocument.manual_key)} aria-label={`阅读${coverDocument.title}`} data-manual-link data-manual-key={coverDocument.manual_key}><img src={cover.src} srcset={cover.srcset||undefined} width={cover.width} height={cover.height} sizes="(max-width:640px) 84px, 120px" loading="lazy" decoding="async" alt="说明书扫描封面"/></a>:<div class="manual-model-mark" aria-hidden="true"><span>{medicine?'药品':'说明'}</span><small>{medicine?.dosage_form||model?.model_text}</small></div>}
   <div class="manual-model-body">
     {anchorId && group.anchorAliases.map((id:string)=><span id={id} aria-hidden="true"></span>)}
     <h3>{medicine?medicines.map(medicineName).join(' / '):products.map(({brand,code}:any,index:number)=><>

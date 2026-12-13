@@ -2,7 +2,7 @@ import { clientText as ct, clientLocale, clientPath, clientError } from '../i18n
 // 我的投稿：列出本人投稿、显示用户可见状态与当前最需要完成的一项操作，并支持关联旧投稿。
 // 「已公开」不自行维护，而是用公开档案数据里的编号集合判断。
 
-import { accountFetch, setStatus, toggle } from './account-client';
+import { accountFetch, setStatus, showAccountLoadError, toggle } from './account-client';
 
 interface SubmissionSummary {
 	id: string;
@@ -114,28 +114,33 @@ const card = (item: SubmissionSummary, publishedIds: Set<string>, publicListAvai
 
 const load = async () => {
 	try {
-		const [result, publicRecords] = await Promise.all([
-			accountFetch('/api/account/submissions'),
-			fetch(clientPath('/records.json'), { headers: { Accept: 'application/json' } })
-				.then((response) => (response.ok ? response.json() : null))
-				.catch(() => null),
-		]);
-		const publishedIds = new Set<string>((publicRecords?.records ?? []).map((record: { id: string }) => record.id));
+		const result = await accountFetch('/api/account/submissions');
 		const items = (result.items ?? []) as SubmissionSummary[];
+		const publicRecords = items.some(item => item.linked_item_id)
+			? await fetch(clientPath('/records.json'), { signal: AbortSignal.timeout(15000) })
+				.then(response => response.ok ? response.json() : null)
+				.catch(() => null)
+			: null;
+		const available = Array.isArray(publicRecords?.records);
+		const publishedIds = new Set<string>(available ? publicRecords.records.map((record: { id: string }) => record.id) : []);
 		toggle(loading, false);
 		toggle(content, true);
 		const pending = items.filter((item) => actionable.has(item.status) || item.withdrawal_requested).length;
 		if (summary) summary.textContent = pending ? ct("有 {0} 件需要你处理", {"0": (pending)}) : ct('目前没有待你处理的事项。');
 		if (quota && result.quota) quota.textContent = ct("今日还可提交 {0} 件 · 草稿还能保存 {1} 件 · 私密空间剩余约 {2} MB", {"0": (result.quota.submissions_left_today), "1": (result.quota.drafts_left), "2": (Math.floor(result.quota.storage_left_bytes / 1024 / 1024))});
 		toggle(empty, items.length === 0);
-		if (list) for (const item of items) list.append(card(item, publishedIds, publicRecords !== null));
+		list?.replaceChildren(...items.map(item => card(item, publishedIds, available)));
+		setStatus(status, '');
 	} catch (error) {
 		toggle(loading, false);
 		if ((error as Error & { status?: number }).status === 401) {
+			toggle(content, false);
 			toggle(unauthenticated, true);
 			return;
 		}
-		setStatus(status, error instanceof Error ? clientError(error.message) : ct('暂时无法读取投稿。'), 'error');
+		const message = error instanceof Error ? error.message : ct('暂时无法读取投稿。');
+		if (content instanceof HTMLElement && !content.hidden) setStatus(status, message, 'error');
+		else showAccountLoadError(message);
 	}
 };
 
@@ -157,7 +162,10 @@ document.querySelector('#claim-submit')?.addEventListener('click', async () => {
 	try {
 		const result = await accountFetch('/api/account/submissions/claim', { method: 'POST', body: { id, key } });
 		setStatus(claimStatus, result.repeated ? ct('这份投稿已经关联到当前账号。') : ct('关联成功。以后可以在上方列表里查看它的处理进度。'), 'ok');
-		if (list) list.replaceChildren();
+		const keyField = document.querySelector<HTMLInputElement>('#claim-key');
+		const confirmation = document.querySelector<HTMLInputElement>('#claim-confirm');
+		if (keyField) keyField.value = '';
+		if (confirmation) confirmation.checked = false;
 		await load();
 	} catch (error) {
 		setStatus(claimStatus, error instanceof Error ? clientError(error.message) : ct('关联没有完成。'), 'error');

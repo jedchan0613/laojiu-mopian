@@ -13,8 +13,9 @@ interface Props {
   selected?: string;
   variant?: 'category' | 'facet' | 'sort';
   searchLabel?: string;
+  emptyLabel?: string;
 }
-const { id, label, choices, selected = '', variant = 'facet', searchLabel } = Astro.props;
+const { id, label, choices, selected = '', variant = 'facet', searchLabel, emptyLabel } = Astro.props;
 ---
 
 <div class:list={['archive-choices', `archive-choices--${variant}`]} data-archive-choices={id}>
@@ -39,6 +40,7 @@ const { id, label, choices, selected = '', variant = 'facet', searchLabel } = As
       </button>
     ))}
   </div>
+  {emptyLabel && <p data-choice-empty hidden role="status">{emptyLabel}</p>}
 </div>
 
 <style>
@@ -61,6 +63,7 @@ const { id, label, choices, selected = '', variant = 'facet', searchLabel } = As
   .archive-choice-search svg { flex-shrink: 0; }
   .archive-choice-search input { width: 100%; min-width: 0; min-height: 40px; padding: 5px 0; border: 0; border-radius: 0; background: transparent; color: var(--site-ink); font: 1rem/1.6 var(--site-ui-font); }
   .archive-choice-search input::placeholder { color: var(--site-subtle); opacity: 1; }
+  [data-choice-empty] { margin: .5rem 0 0; color: var(--site-muted); font: .875rem/1.6 var(--site-ui-font); }
   .archive-choices--sort .archive-choice-options { display: grid; gap: 0; }
   .archive-choices--sort button { width: 100%; min-height: 44px; padding: 8px 0; border-bottom: 0; }
   .archive-choices--sort button[aria-pressed='true']::after { content: '✓'; margin-inline-start: auto; }

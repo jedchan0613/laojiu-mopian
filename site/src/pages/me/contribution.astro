@@ -20,7 +20,7 @@ import AccountShell from '../../components/AccountShell.astro';
 			<h2>{t("需要先登录", locale)}</h2>
 			<p>{t("账号投稿需要先登录。如果你不想注册，也可以继续使用免注册投稿。", locale)}</p>
 			<div class="account-actions">
-				<a class="ui-action ui-action--primary" href={localizePath("/login/?next=/me/contributions/", locale)}>{t("去登录", locale)}</a>
+				<a class="ui-action ui-action--primary" id="workbench-login" href={localizePath("/login/?next=/me/contribution/", locale)}>{t("去登录", locale)}</a>
 				<a class="ui-text-link" href={localizePath("/contribute/", locale)}>{t("免注册投稿", locale)}</a>
 			</div>
 		</div>
@@ -129,8 +129,8 @@ import AccountShell from '../../components/AccountShell.astro';
 				<button id="wb-save" class="ui-action ui-action--secondary" type="button">{t("保存草稿", locale)}</button>
 				<button id="wb-submit" class="ui-action ui-action--primary" type="button">{t("提交审核", locale)}</button>
 			</div>
-			<p id="wb-status" class="account-status" role="status" aria-live="polite"></p>
 		</form>
+		<p id="wb-status" class="account-status" role="status" aria-live="polite"></p>
 	</div>
 
 	<script>import '../../scripts/account-contribution';</script>

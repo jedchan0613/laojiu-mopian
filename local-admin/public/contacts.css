@@ -1,5 +1,6 @@
 .contact-message {
 	margin-top: 1rem;
+	font-size: 1rem;
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
 }
@@ -12,7 +13,7 @@
 	min-height: 2.1rem;
 	margin-top: 0.55rem;
 	padding: 0.38rem 0.6rem;
-	font-size: 0.68rem;
+	font-size: 0.9rem;
 }
 
 .contact-no-reply {

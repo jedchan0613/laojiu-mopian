@@ -1,8 +1,9 @@
+import { bindReviewInbox, notify } from './review-inbox.js';
+
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const date = value => new Date(value).toLocaleString('zh-CN', { hour12: false });
-let records = [], states = {}, categories = {}, active = null, page = 0, dirty = false, busy = false;
-const notify = message => { $('#desk-message').textContent = message; };
+let records = [], states = {}, categories = {}, active = null, page = 0, dirty = false;
 const api = async (url, payload) => {
  const response = await fetch(url, payload === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LJM-Admin-Request': '1' }, body: JSON.stringify(payload) });
  const result = await response.json().catch(() => { throw new Error('无法读取联系收件箱，线上模式请检查是否需要重新登录。'); });
@@ -59,61 +60,47 @@ function renderDetail(record) {
  <form id="contact-review-form" class="detail-section"><h3>处理记录</h3><label for="review-status">处理状态</label><select id="review-status">${Object.entries(states).map(([key, label]) => `<option value="${esc(key)}" ${key === record.status ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select><label for="review-private">内部备注 <span class="hint">仅管理员可见</span></label><textarea id="review-private" rows="4" maxlength="4000" placeholder="核对过程、线下沟通情况、后续动作…">${esc(record.private_note)}</textarea><label for="review-public">给来信人的说明 <span class="hint">凭查询密钥可见</span></label><textarea id="review-public" rows="3" maxlength="1000" placeholder="例如：相关页面已暂时撤下，正在核对。">${esc(record.public_message)}</textarea><p class="hint">保存状态不会自动发送邮件、微信或短信。需要直接回复时，请使用上方联系方式人工联系；选择“等待补充”或“已回复”时必须填写给来信人的说明。</p><div class="button-row"><button class="primary" type="submit">保存处理结果</button></div></form>
  <details class="detail-section"><summary>处理历史（只读） · ${record.history.length} 条</summary><ol class="history-list">${[...record.history].reverse().map(entry => `<li>${esc(date(entry.at))} · ${esc(historyLabel(entry))}${entry.private_note ? `<br>内部备注：${esc(entry.private_note)}` : ''}${entry.public_message ? `<br>给来信人的说明：${esc(entry.public_message)}` : ''}</li>`).join('')}</ol></details>`;
  detail.querySelector('[data-copy-contact]')?.addEventListener('click', async event => {
-  try { await navigator.clipboard.writeText(fields.contact); event.currentTarget.textContent = '已复制'; }
-  catch { notify('浏览器没有允许自动复制，请手工选择联系方式。'); }
+  const button = event.currentTarget;
+  try {
+   await navigator.clipboard.writeText(fields.contact);
+   button.textContent = '已复制';
+  } catch {
+   if (button.isConnected) notify('浏览器没有允许自动复制，请手工选择联系方式。');
+  }
  });
  const reviewForm = $('#contact-review-form');
  reviewForm.addEventListener('input', () => { dirty = true; });
  reviewForm.addEventListener('submit', saveReview);
  dirty = false;
- requestAnimationFrame(() => detail.focus());
 }
 
-async function select(id, force = false) {
- if (!force && dirty && !confirm('当前处理内容尚未保存，确定离开吗？')) return;
- active = await api(`/api/admin/contacts/${id}`);
- renderList();
- renderDetail(active);
-}
+const save = bindReviewInbox({
+ list: $('#contact-list'),
+ refreshButton: $('#refresh-contacts'),
+ refresh,
+ read: id => api(`/api/admin/contacts/${id}`),
+ hasChanges: () => dirty,
+ display(record) {
+  renderDetail(record);
+  active = record;
+  renderList();
+ },
+});
 
 async function saveReview(event) {
  event.preventDefault();
- if (!active || busy) return;
- busy = true;
- const button = event.currentTarget.querySelector('button[type="submit"]');
- button.disabled = true;
- notify('正在保存处理结果…');
- try {
-  active = await api(`/api/admin/contacts/${active.id}/review`, {
+ await save(async () => {
+  const record = await api(`/api/admin/contacts/${active.id}/review`, {
    revision: active.revision,
    status: $('#review-status').value,
    private_note: $('#review-private').value,
    public_message: $('#review-public').value,
   });
-  dirty = false;
-  await refresh();
-  renderDetail(active);
-  notify('处理结果已保存。');
- } catch (error) {
-  notify(error.message);
- } finally {
-  busy = false;
-  button.disabled = false;
- }
+  return { record, message: '处理结果已保存。' };
+ });
 }
 
-$('#contact-list').addEventListener('click', event => {
- const button = event.target.closest('[data-id]');
- if (button) select(button.dataset.id).catch(error => notify(error.message));
-});
 $('#inbox-search').addEventListener('input', () => { page = 0; renderList(); });
 $('#inbox-filter').addEventListener('change', () => { page = 0; renderList(); });
 $('#previous-page').addEventListener('click', () => { page--; renderList(); });
 $('#next-page').addEventListener('click', () => { page++; renderList(); });
-$('#refresh-contacts').addEventListener('click', async () => {
- if (dirty && !confirm('当前处理内容尚未保存，确定刷新吗？')) return;
- try { await refresh(); if (active) await select(active.id, true); notify('联系收件箱已刷新。'); }
- catch (error) { notify(error.message); }
-});
-window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
-refresh().catch(error => notify(error.message));

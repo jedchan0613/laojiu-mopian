@@ -3,6 +3,7 @@
 
 .account-page {
 	padding-top: 46px;
+	overflow-wrap: anywhere;
 }
 
 .account-page .eyebrow {
@@ -141,13 +142,14 @@
 
 .account-field small,
 .account-hint {
-	font-size: 12px;
-	color: #7d7363;
+	font-size: 13px;
+	color: var(--site-muted);
 	line-height: 1.8;
 }
 
-.account-field input:not([type='checkbox']),
-.account-field select {
+.account-field input:not([type='checkbox'], [type='radio']),
+.account-field select,
+.account-field textarea {
 	display: block;
 	box-sizing: border-box;
 	width: 100%;
@@ -160,10 +162,15 @@
 	font: 14px/1.8 var(--site-ui-font);
 }
 
+.account-field textarea {
+	resize: vertical;
+}
+
 .account-field input:focus,
-.account-field select:focus {
+.account-field select:focus,
+.account-field textarea:focus {
 	border-color: var(--site-ink);
-	outline: 2px solid #2c282333;
+	outline: 2px solid var(--site-accent);
 	outline-offset: 2px;
 }
 
@@ -177,6 +184,7 @@
 .account-inline .account-field {
 	flex: 1 1 240px;
 	margin: 0;
+	min-width: 0;
 }
 
 .account-actions {
@@ -199,18 +207,23 @@
 	color: #8d392c;
 }
 
+.account-status:empty {
+	display: none;
+}
+
 .account-status[data-tone='ok'] {
 	color: #3f6b4a;
 }
 
-.account-choice {
+.account-page .account-choice {
 	display: flex;
 	align-items: flex-start;
 	gap: 9px;
-	font-size: 12px;
+	font-size: 14px;
 	line-height: 1.9;
 	color: #645b4e;
 	margin: 13px 0;
+	cursor: pointer;
 }
 
 .account-choice input {
@@ -266,8 +279,8 @@
 
 .account-card p {
 	margin: 0 0 8px;
-	font-size: 11px;
-	color: #7d7363;
+	font-size: 13px;
+	color: var(--site-muted);
 	letter-spacing: 0.06em;
 }
 
@@ -279,16 +292,26 @@
 }
 
 .account-card button,
-.account-card a {
+.account-card-actions a {
+	display: inline-flex;
+	align-items: center;
 	font: inherit;
-	font-size: 12px;
-	min-height: 36px;
+	font-size: 14px;
+	min-height: 44px;
 	padding: 6px 0;
 	color: var(--site-ink);
 	background: none;
 	border: 0;
 	cursor: pointer;
 	text-underline-offset: 0.3em;
+}
+
+.account-card-cover {
+	display: block;
+}
+
+.account-card-cover:hover img {
+	outline: 1px solid var(--site-accent);
 }
 
 .account-empty {
@@ -314,8 +337,8 @@
 }
 
 .account-row dt {
-	color: #7d7363;
-	flex-shrink: 0;
+	color: var(--site-muted);
+	max-width: 100%;
 }
 
 .account-row dd {
@@ -439,8 +462,8 @@
 
 .workbench-preview button {
 	font: inherit;
-	font-size: 12px;
-	min-height: 34px;
+	font-size: 14px;
+	min-height: 44px;
 	padding: 4px 0;
 	border: 0;
 	background: none;
@@ -499,23 +522,45 @@
 
 @media (max-width: 640px) {
 	.account-page {
-		padding-top: 28px;
+		padding-top: 20px;
 	}
 
 	.account-hero {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 18px;
+		display: block;
+		padding-bottom: 16px;
 	}
 
 	.account-seal {
-		width: 92px;
-		height: 92px;
+		display: none;
+	}
+
+	.account-hero h1 {
+		margin: 4px 0 8px;
+	}
+
+	.account-hero p {
+		font-size: 14px;
+		line-height: 1.75;
+	}
+
+	.account-field input:not([type='radio'], [type='checkbox']),
+	.account-field textarea,
+	.account-field select,
+	.workbench-preview input {
+		font-size: 16px;
+		min-height: 44px;
+	}
+
+	.account-page .ui-action {
+		max-width: 100%;
+		min-height: 44px;
+		white-space: normal;
+		text-align: center;
 	}
 
 	.account-nav {
 		gap: 8px;
-		margin: 18px 0 26px;
+		margin: 6px 0 18px;
 		padding-bottom: 6px;
 		border-bottom: 1px solid #c8bead;
 	}

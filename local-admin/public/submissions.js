@@ -1,14 +1,14 @@
 import { getArchiveCategoryOptions, sortDictionaryEntries } from './archive-reference.mjs';
+import { bindReviewInbox, notify } from './review-inbox.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const date = value => new Date(value).toLocaleString('zh-CN', { hour12: false });
-let records = [], states = {}, checks = [], active = null, page = 0, dirty = false, busy = false, loading = 0;
+let records = [], states = {}, checks = [], active = null, page = 0, dirty = false;
 let standards = null;
 let pendingTransferReview = null;
 let manualReviewAvailable = false;
 let manualPdfReviewAvailable = false;
-const notify = message => { $('#desk-message').textContent = message; };
 const api = async (url, payload) => {
  const transferWrite = payload !== undefined && url.endsWith('/transfer');
  if (transferWrite) {
@@ -94,23 +94,29 @@ ${r.status === 'draft' ? '<p class="notice">这是投稿人尚未提交的草稿
  $('#request-review-form')?.addEventListener('submit', saveRequestReview);
  $('#transfer-form')?.addEventListener('submit', transfer);
 }
-async function select(id, force = false) {
- if (busy || (!force && dirty && !window.confirm('当前有尚未保存的审核内容，确定离开吗？'))) return;
- const token = ++loading;
- try { const record = await api(`/api/admin/submissions/${id}`); if (token !== loading) return; active = record; dirty = false; renderDetail(record); renderList(); }
- catch (error) { notify(error.message); }
+async function select(id) {
+ return api(`/api/admin/submissions/${id}`);
 }
-async function mutate(operation) {
- if (busy) return;
- busy = true; $('#review-detail').querySelectorAll('button').forEach(b => b.disabled = true); notify('正在保存，请稍候…');
- try { await operation(); dirty = false; await refresh(); busy = false; await select(active.id, true); }
- catch (error) { notify(error.message); }
- finally { busy = false; $('#review-detail').querySelectorAll('button').forEach(b => b.disabled = false); }
-}
+const mutate = bindReviewInbox({
+ list: $('#submission-list'),
+ refreshButton: $('#refresh-submissions'),
+ refresh,
+ read: select,
+ hasChanges: () => dirty,
+ display(record) {
+  renderDetail(record);
+  active = record;
+  dirty = false;
+  renderList();
+ },
+});
 async function saveReview(event) {
  event.preventDefault();
  const payload = { revision: active.revision, status: $('#review-status').value, rights_reviewed: $('#rights-reviewed').checked, private_note: $('#review-private').value, public_message: $('#review-public').value };
- await mutate(async () => { await api(`/api/admin/submissions/${active.id}/review`, payload); notify('审核结果已保存。给投稿人的说明可在查询页查看。'); });
+ await mutate(async () => {
+  await api(`/api/admin/submissions/${active.id}/review`, payload);
+  return { message: '审核结果已保存。给投稿人的说明可在查询页查看。' };
+ });
 }
 async function saveRequestReview(event) {
  event.preventDefault();
@@ -118,20 +124,19 @@ async function saveRequestReview(event) {
  const publicMessage = $('#request-review-message').value.trim();
  if (status !== 'processing' && publicMessage.length < 2) { notify('请先写清楚实际处理结果，再标记申请已完成或未通过。'); $('#request-review-message').focus(); return; }
  if (status === 'done' && !window.confirm('请确认对应档案操作和公开页面核查均已实际完成。此处只记录结果，不会自动修改公开档案。')) return;
- await mutate(async () => { await api(`/api/admin/submissions/${active.id}/request-review`, { revision: active.revision, status, public_message: publicMessage }); notify('申请处理状态已保存。'); });
+ await mutate(async () => {
+  await api(`/api/admin/submissions/${active.id}/request-review`, { revision: active.revision, status, public_message: publicMessage });
+  return { message: '申请处理状态已保存。' };
+ });
 }
 async function transfer(event) {
  event.preventDefault();
  if ($('#review-status').value !== active.status || $('#review-private').value !== active.private_note || $('#review-public').value !== active.public_message) { notify('请先保存上方审核结果，再转入草稿。'); return; }
  const payload = { revision: active.revision, title: $('#draft-title').value, description: $('#draft-description').value, object_type: $('#draft-type').value, accession_date: $('#draft-date').value, images: [...document.querySelectorAll('[name=selected-image]:checked')].map(i => i.value), checks: [...document.querySelectorAll('[name=privacy-check]')].map(i => i.checked) };
- await mutate(async () => { const result = await api(`/api/admin/submissions/${active.id}/transfer`, payload); notify(`已生成未公开草稿 ${result.item_id}，请进入档案管理继续整理。`); });
+ await mutate(async () => {
+  const result = await api(`/api/admin/submissions/${active.id}/transfer`, payload);
+  return { message: `已生成未公开草稿 ${result.item_id}，请进入档案管理继续整理。` };
+ });
 }
-$('#submission-list').addEventListener('click', event => { const button = event.target.closest('[data-id]'); if (button) void select(button.dataset.id); });
 for (const selector of ['#inbox-search', '#inbox-filter']) $(selector).addEventListener('input', () => { page = 0; renderList(); });
 $('#previous-page').addEventListener('click', () => { page--; renderList(); }); $('#next-page').addEventListener('click', () => { page++; renderList(); });
-$('#refresh-submissions').addEventListener('click', async () => {
- if (busy || (dirty && !window.confirm('当前有未保存内容，确定刷新吗？'))) return;
- try { await refresh(); if (active) await select(active.id, true); notify('收件箱已刷新。'); } catch (error) { notify(error.message); }
-});
-window.addEventListener('beforeunload', event => { if (dirty || busy) { event.preventDefault(); event.returnValue = ''; } });
-refresh().catch(error => notify(error.message));

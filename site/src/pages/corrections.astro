@@ -1,9 +1,18 @@
 ---
 
-import { t, getLocale, localizePath, canonicalPath } from '../i18n/ui';
+import { interfaceText } from '../i18n/interface-text';
+import { t, getLocale, localizePath } from '../i18n/ui';
 const locale = getLocale(Astro.url.pathname);
 import BaseLayout from '../layouts/BaseLayout.astro';
 
+const lead = {
+  'zh-CN': '请告诉我们是哪件档案、哪里需要核对。涉及隐私时，可先申请限制公开或撤下。首次联系只需简要说明，请勿附上敏感资料。',
+  'zh-Hant': '請告訴我們是哪件檔案、哪裡需要核對。涉及隱私時，可先申請限制公開或撤下。首次聯絡只需簡要說明，請勿附上敏感資料。',
+  en: 'Tell us which record to check and what needs attention. For privacy concerns, you can request restricted access or removal right away. Keep the first message brief and leave out sensitive details.',
+  ja: 'どの資料のどの部分を確認すべきかお知らせください。プライバシーに関わる場合は、先に公開制限や取り下げを申請できます。最初のご連絡は概要のみにし、機密情報はお送りにならないでください。',
+  ko: '어떤 자료의 어느 부분을 확인해야 하는지 알려 주세요. 사생활과 관련된 경우 먼저 공개 제한이나 게시 중단을 요청할 수 있습니다. 첫 연락에는 민감한 정보를 제외하고 간략히 적어 주세요.',
+  th: 'โปรดระบุรายการและจุดที่ต้องการให้ตรวจสอบ หากเกี่ยวกับความเป็นส่วนตัว คุณขอให้จำกัดการเข้าถึงหรือนำออกก่อนได้ ในข้อความแรกกรุณาแจ้งสั้น ๆ โดยไม่ส่งข้อมูลอ่อนไหว',
+}[locale];
 const configuredEmail = import.meta.env.PUBLIC_CONTACT_EMAIL?.trim() ?? '';
 const contactEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(configuredEmail) ? configuredEmail : '';
 const requestTemplate = t("档案永久编号：\n页面地址：\n申请类型：资料纠错／权利补充／限制公开／撤下申请\n需要核对的内容：\n可以帮助核对的依据：\n希望如何处理：\n回信方式（如需要）：", locale, {});
@@ -18,9 +27,13 @@ const mailtoHref = contactEmail
 >
   <article class="correction-page">
     <header class="correction-heading">
-      <p class="correction-eyebrow">{t("纠错与撤下", locale)}</p>
-      <h1>{t("如果某件档案需要更正，或不再适合公开，可以按这里的方式联系。", locale)}</h1>
-      <p>{t("本页没有在线表单，不会收集您填写的内容。请先准备核对材料，再通过联系站主或邮件提交。", locale)}</p>
+      <h1>{t("纠错与撤下", locale)}</h1>
+      <p>{lead}</p>
+      <div class="request-actions">
+        <button class="ui-action ui-action--primary" type="button" data-contact-open hidden aria-controls="contact-panel" aria-expanded="false">{interfaceText('联系站主', locale)}</button>
+        <a class="ui-text-link" href="#request-template-heading">{t('申请内容模板', locale)}</a>
+      </div>
+      <noscript>{interfaceText('请在浏览器中开启 JavaScript 后使用联系挂件。页面不会在未提交时保存您填写的内容。', locale)}</noscript>
     </header>
 
     <section class="correction-section" aria-labelledby="request-types-heading">
@@ -76,12 +89,6 @@ const mailtoHref = contactEmail
         {contactEmail && <a class="ui-action ui-action--primary" href={localizePath(mailtoHref, locale)}>{t("发送邮件", locale)}</a>}
       </div>
       <p class="copy-feedback" data-copy-correction-feedback role="status" aria-live="polite"></p>
-      {!contactEmail && (
-        <aside class="contact-pending">
-          <strong>{t("正式联系邮箱尚未配置", locale)}</strong>
-          <span>{t("当前可以先复制申请模板。站点所有者配置真实公开邮箱后，本页会自动显示“发送邮件”入口；这里不会使用虚构地址。", locale)}</span>
-        </aside>
-      )}
     </section>
 
     <aside class="privacy-boundary">
@@ -102,6 +109,13 @@ import {clientText as ct} from '../i18n/client';
       await navigator.clipboard.writeText(template?.textContent?.trim() ?? '');
       if (feedback) feedback.textContent = ct("申请模板已复制。");
     } catch {
+      if (template) {
+        const range = document.createRange();
+        range.selectNodeContents(template);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
       if (feedback) feedback.textContent = ct("浏览器未允许自动复制，请手工选择模板文字。");
     }
   });
@@ -114,14 +128,12 @@ import {clientText as ct} from '../i18n/client';
     padding-top: clamp(3.25rem, 7vw, 5.25rem);
   }
 
-  .correction-eyebrow {
-    margin: 0 0 0.85rem;
-    color: var(--site-subtle);
+  .request-actions [hidden] { display: none; }
+  .request-actions .ui-text-link {
+    min-height: 44px;
     font-family: var(--site-ui-font);
-    font-size: var(--site-text-micro);
-    letter-spacing: 0.16em;
   }
-
+  #request-template-heading { scroll-margin-top: 1.5rem; }
   h1 {
     margin: 0;
     font-size: clamp(1.7rem, 3.4vw, 2.35rem);
@@ -131,7 +143,7 @@ import {clientText as ct} from '../i18n/client';
     text-wrap: balance;
   }
 
-  .correction-heading > p:last-child {
+  .correction-heading > p {
     margin: 1.35rem 0 0;
     color: #514e47;
     font-size: 1rem;
@@ -230,7 +242,8 @@ import {clientText as ct} from '../i18n/client';
     border-top: 1px solid var(--site-border-soft);
     border-bottom: 1px solid var(--site-border-soft);
     font-family: var(--site-ui-font);
-    font-size: 0.78rem;
+    font-size: .9375rem;
+    overflow-wrap: anywhere;
     line-height: 1.9;
     white-space: pre-wrap;
   }
@@ -249,7 +262,6 @@ import {clientText as ct} from '../i18n/client';
     font-size: var(--site-text-small);
   }
 
-  .contact-pending,
   .privacy-boundary {
     display: grid;
     gap: 0.35rem;
@@ -258,13 +270,11 @@ import {clientText as ct} from '../i18n/client';
     border-top: 1px solid var(--site-border);
   }
 
-  .contact-pending strong,
   .privacy-boundary strong {
     font-size: 0.92rem;
   }
 
-  .privacy-boundary p,
-  .contact-pending span {
+  .privacy-boundary p {
     margin: 0;
     color: var(--site-muted);
     font-size: var(--site-text-small);

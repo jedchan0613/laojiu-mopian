@@ -19,6 +19,14 @@ let receipt: Receipt | null = null;
 let selected: Array<{ file: File; url: string; hash: string }> = [];
 let busy = false, dirty = false, available = false, selecting = false;
 let activeLookup: { id: string; key: string } | null = null;
+let lookupVersion = 0;
+function clearLookup() {
+ lookupVersion++;
+ activeLookup = null;
+ $('#withdraw-controls').hidden = true;
+ $<HTMLDetailsElement>('#withdraw-controls details').open = false;
+ lookupResult.textContent = '';
+}
 // 同意条款版本以服务端 /api/submissions/config 返回值为准；前端不再硬编码，避免版本号变化时投稿通道整体失效。
 let consentVersion = '';
 // 加密能力只在安全连接（https 或本机地址）下可用；其余环境提前给出明确提示。
@@ -30,6 +38,7 @@ const announce = (message: string) => { feedback.textContent = message; };
 function remember(value: Receipt) {
  receipt = value;
  try { sessionStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* 回执仍可手动保存。 */ }
+ if (lookupId.value !== value.id || lookupKey.value !== value.key) clearLookup();
  lookupId.value = value.id; lookupKey.value = value.key;
 }
 function showReceipt(value: Receipt) {
@@ -126,7 +135,13 @@ function upload(payload: FormData): Promise<{ id: string }> {
 form.addEventListener('submit', async event => {
  event.preventDefault(); if (busy || selecting || !available || !form.reportValidity()) return;
  if (!consentVersion) { announce(ct('同意条款版本尚未获取，请刷新页面后再试。')); return; }
- if (!selected.length) { announce(ct('请先选择至少一张经过筛选的图片副本。')); picker.focus(); return; }
+ if (!selected.length) {
+  const message = ct('请先选择至少一张经过筛选的图片副本。');
+  announce(message);
+  fileFeedback.textContent = message;
+  picker.focus();
+  return;
+ }
  const data = new FormData(form);
  busy = true; submit.disabled = true; fields.disabled = true; progress.hidden = false; progress.value = 0;
  announce(ct('正在准备图片副本…'));
@@ -137,6 +152,7 @@ form.addEventListener('submit', async event => {
   const payload = new FormData();
   for (const [name, value] of data.entries()) {
    if (typeof value !== 'string') continue;
+   if (name === 'credit' && data.get('attribution') !== 'named') continue;
    if (['copies', 'rights', 'privacy', 'processing'].includes(name)) continue;
    payload.append(name, value);
   }
@@ -149,7 +165,8 @@ form.addEventListener('submit', async event => {
   for (const entry of selected) URL.revokeObjectURL(entry.url);
   selected = []; renderImages(); form.reset(); $('#story-count').textContent = '0 / 3000'; $('#credit-field').hidden = true; $<HTMLInputElement>('#submission-credit').required = false; $<HTMLInputElement>('#submission-contact').type = 'email'; $<HTMLInputElement>('#submission-contact').placeholder = ct('您常用的邮箱');
   dirty = false; announce(ct('提交完成。请保存上方回执；继续填写可投另一份资料。'));
-  $('#submission-receipt').focus(); $('#submission-receipt').scrollIntoView({ behavior: 'smooth', block: 'start' });
+ $('#submission-receipt').focus({ preventScroll: true });
+ $('#submission-receipt').scrollIntoView({ block: 'start' });
  } catch (error) { announce(error instanceof Error ? clientError(error.message) : ct('投稿未完成，请稍后重试。')); if (receipt) showReceipt(receipt); }
  finally { busy = false; submit.disabled = !available; fields.disabled = false; progress.hidden = true; }
 });
@@ -163,19 +180,34 @@ function showLookup(data: { status_label: string; message: string; withdrawal_re
  lookupResult.textContent = `${data.withdrawal_requested ? ct('已收到停止处理申请，等待站主核查。') : ct(data.status_label)}${data.in_preparation ? ct('\n已进入档案整理流程；初审通过不等于已公开发布。') : ''}${data.message ? ct("\n站主的说明：{0}", {"0": (data.message)}) : ''}`;
  $('#withdraw-controls').hidden = data.status === 'withdrawn' || data.withdrawal_requested;
 }
-lookupForm.addEventListener('input', () => { activeLookup = null; $('#withdraw-controls').hidden = true; lookupResult.textContent = ''; });
+lookupForm.addEventListener('input', clearLookup);
 lookupForm.addEventListener('submit', async event => {
  event.preventDefault(); const button = lookupForm.querySelector('button')!; if (button.disabled) return;
- button.disabled = true; activeLookup = null; $('#withdraw-controls').hidden = true; lookupResult.textContent = ct('正在查询…');
+ clearLookup();
+ const version = lookupVersion;
+ button.disabled = true;
+ lookupResult.textContent = ct('正在查询…');
  const credentials = { id: lookupId.value.trim().toUpperCase(), key: lookupKey.value.trim() };
- try { const data = await jsonRequest('/api/submissions/lookup', credentials); activeLookup = credentials; showLookup(data); if (receipt?.id === credentials.id) showReceipt({ ...receipt, confirmed: true }); }
- catch (error) { lookupResult.textContent = error instanceof Error ? clientError(error.message) : ct('查询失败，请稍后重试。'); }
+ try {
+  const data = await jsonRequest('/api/submissions/lookup', credentials);
+  if (version !== lookupVersion) return;
+  if (receipt?.id === credentials.id && receipt.key === credentials.key) showReceipt({ ...receipt, confirmed: true });
+  activeLookup = credentials;
+  showLookup(data);
+ } catch (error) {
+  if (version === lookupVersion) lookupResult.textContent = error instanceof Error ? clientError(error.message) : ct('查询失败，请稍后重试。');
+ }
  finally { button.disabled = false; }
 });
 $('#withdraw-submission').addEventListener('click', async () => {
  if (!activeLookup) return; const button = $<HTMLButtonElement>('#withdraw-submission'); button.disabled = true;
- try { showLookup(await jsonRequest('/api/submissions/withdraw', activeLookup)); }
- catch (error) { lookupResult.textContent = error instanceof Error ? clientError(error.message) : ct('申请未完成，请稍后重试。'); }
+ const original = activeLookup;
+ try {
+  const data = await jsonRequest('/api/submissions/withdraw', original);
+  if (activeLookup === original) showLookup(data);
+ } catch (error) {
+  if (activeLookup === original) lookupResult.textContent = error instanceof Error ? clientError(error.message) : ct('申请未完成，请稍后重试。');
+ }
  finally { button.disabled = false; }
 });
 try {

@@ -1,5 +1,7 @@
 // Fixed interface and catalogue labels. Archive prose and visitor input are separate.
 export const thaiMessages = {
+  "No matching options. Try another keyword.": "ไม่พบตัวเลือกที่ตรงกัน ลองใช้คำค้นอื่น",
+  "Sorting by likes…": "กำลังเรียงตามจำนวนการกดถูกใจ…",
   "Whole-album images: {0}": "ภาพจากอัลบั้มทั้งเล่ม {0} ภาพ",
   "Letters in collection: {0}": "จดหมายทั้งหมด {0} ฉบับ",
   "Records in collection: {0}": "เอกสารทั้งหมด {0} รายการ",

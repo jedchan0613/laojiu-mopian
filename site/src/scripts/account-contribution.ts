@@ -3,7 +3,7 @@ import { restoreSubmissionCategory } from '../../../shared/submission-categories
 // 投稿工作台：新建、保存草稿、提交审核、查看进度、补充、撤回与申请修改或撤下。
 // 图片只在点击「保存草稿」或「提交审核」时才上传；服务端以真实解码结果为准。
 
-import { accountFetch, setStatus, toggle } from './account-client';
+import { accountFetch, setStatus, showAccountLoadError, toggle } from './account-client';
 
 type KeptItem = { kind: 'kept'; filename: string; note: string; originalName: string };
 type NewItem = { kind: 'new'; file: File; url: string; hash: string; note: string };
@@ -31,14 +31,13 @@ let detail: any = null;
 let items: Item[] = [];
 let dirty = false;
 let busy = false;
+let selecting = false;
 // 网络超时后重试同一份新投稿，服务端会返回第一次保存的编号。
 const requestKey = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 const setFeedback = (message: string) => {
-	if (statusEl) {
-		statusEl.textContent = message;
-		statusEl.removeAttribute('data-tone');
-	}
+	const target = form?.hidden ? byId('workbench-state-status') : statusEl;
+	setStatus(target, message);
 };
 
 // multipart 直传：与免注册投稿一致，保留上传进度与超时提示。
@@ -54,8 +53,8 @@ const upload = (url: string, data: FormData): Promise<any> => new Promise((resol
 	request.onload = () => {
 		let payload: any = {};
 		try { payload = JSON.parse(request.responseText); } catch { payload = {}; }
-		if (request.status >= 200 && request.status < 300) resolve(payload);
-		else reject(Object.assign(new Error(clientError(payload.error) || ct('提交没有完成。')), { status: request.status }));
+		if (request.status >= 200 && request.status < 300 && /^TG-[A-F0-9]{24}$/.test(payload?.id)) resolve(payload);
+		else reject(Object.assign(new Error(clientError(payload?.error, ct('提交没有完成。'))), { status: request.status }));
 	};
 	request.onerror = request.ontimeout = () => reject(new Error(ct('连接中断或等待超时，请稍后重试；已经保存的内容不会丢失。')));
 	request.send(data);
@@ -73,7 +72,7 @@ const readFields = () => ({
 	source_note: field<HTMLTextAreaElement>('source_note')?.value.trim() ?? '',
 	people: field<HTMLSelectElement>('people')?.value ?? '',
 	attribution: form?.querySelector<HTMLInputElement>('input[name="attribution"]:checked')?.value ?? 'anonymous',
-	credit: field<HTMLInputElement>('credit')?.value.trim() ?? '',
+	credit: form?.querySelector('input[name="attribution"][value="named"]:checked') ? field<HTMLInputElement>('credit')?.value.trim() ?? '' : '',
 });
 
 const buildFormData = () => {
@@ -239,6 +238,7 @@ const fill = (record: any) => {
 	if (field<HTMLInputElement>('credit')) field<HTMLInputElement>('credit')!.value = f.credit ?? '';
 	toggle(byId('wb-credit-field'), named);
 	if (countEl) countEl.textContent = `${(f.description ?? '').length} / 3000`;
+	for (const item of items) if (item.kind === 'new') URL.revokeObjectURL(item.url);
 	items = (record.images ?? []).map((image: any) => ({ kind: 'kept', filename: image.filename, note: image.note ?? '', originalName: image.original_name ?? '' }));
 	renderItems();
 };
@@ -288,7 +288,11 @@ const renderState = (record: any) => {
 };
 
 const validate = (strict: boolean) => {
-	if (strict && !items.length) { setStatus(statusEl, ct('请先选择至少一张经过筛选的图片副本。'), 'error'); return false; }
+	if (strict && !items.length) {
+		setStatus(imageFeedback, ct('请先选择至少一张经过筛选的图片副本。'), 'error');
+		byId('wb-images')?.focus();
+		return false;
+	}
 	if (strict && form && !form.reportValidity()) { setStatus(statusEl, ct('请先补全标记为必填的内容。'), 'error'); return false; }
 	const fields = readFields();
 	if (fields.title.length > 80 || fields.credit.length > 40) { setStatus(statusEl, ct('题名或署名过长，请适当精简。'), 'error'); return false; }
@@ -309,10 +313,18 @@ const reload = async () => {
 	return true;
 };
 
+const openCreatedSubmission = (id: string) => {
+	// 浏览器可能在当前任务的 finally 前就派发 beforeunload。
+	dirty = false;
+	busy = false;
+	window.location.replace(clientPath(`/me/contribution/?id=${id}`));
+};
+
 const saveDraft = async () => {
-	if (busy) return;
+	if (busy || selecting) return;
 	if (!validate(false)) return;
 	busy = true;
+	if (form) form.inert = true;
 	setFeedback(ct('正在保存草稿…'));
 	try {
 		if (editing) {
@@ -327,22 +339,28 @@ const saveDraft = async () => {
 			data.append('mode', 'draft');
 			data.append('consent_version', consentVersion);
 			const created = await upload('/api/account/submissions', data);
-			window.location.assign(clientPath(`/me/contribution/?id=${created.id}`));
+			openCreatedSubmission(created.id);
 			return;
 		}
 	} catch (error) {
 		setStatus(statusEl, error instanceof Error ? clientError(error.message) : ct('保存没有完成，请稍后重试。'), 'error');
 	} finally {
 		busy = false;
+		if (form) form.inert = false;
 	}
 };
 
 const submitForReview = async () => {
-	if (busy) return;
+	if (busy || selecting) return;
 	if (!consentVersion) { setStatus(statusEl, ct('页面信息尚未就绪，请刷新后重试。'), 'error'); return; }
-	if (!validConsents()) { setStatus(statusEl, ct('请逐项确认第三步的四点说明，它们不会被预先勾选。'), 'error'); return; }
+	if (!validConsents()) {
+		setStatus(statusEl, ct('请逐项确认第三步的四点说明，它们不会被预先勾选。'), 'error');
+		form?.querySelector<HTMLInputElement>('[data-consent]:not(:checked)')?.focus();
+		return;
+	}
 	if (!validate(true)) return;
 	busy = true;
+	if (form) form.inert = true;
 	setFeedback(ct('正在提交审核…'));
 	const consents = { copies: true, rights: true, privacy: true, processing: true };
 	try {
@@ -351,23 +369,28 @@ const submitForReview = async () => {
 			data.append('mode', 'pending');
 			applyConsents(data);
 			const created = await upload('/api/account/submissions', data);
-			window.location.assign(clientPath(`/me/contribution/?id=${created.id}`));
+			openCreatedSubmission(created.id);
 			return;
 		}
 		const data = buildFormData();
 		data.append('revision', String(detail.revision));
 		data.append('mode', 'draft');
 		const saved = await upload(`/api/account/submissions/${submissionId}/save`, data);
-		await accountFetch(`/api/account/submissions/${submissionId}/submit`, {
-			method: 'POST',
-			body: { revision: saved.revision, consents, consent_version: consentVersion },
-		});
-		await reload();
+		try {
+			await accountFetch(`/api/account/submissions/${submissionId}/submit`, {
+				method: 'POST',
+				body: { revision: saved.revision, consents, consent_version: consentVersion },
+			});
+		} finally {
+			// 保存已完成，提交若受阻也要按最新版本继续，避免重传同一批图片。
+			await reload();
+		}
 		setFeedback(ct('已提交审核。资料收到后会先由站主核对，未经确认不会公开。'));
 	} catch (error) {
-		setStatus(statusEl, error instanceof Error ? clientError(error.message) : ct('提交没有完成，请稍后重试。'), 'error');
+		setStatus(form?.hidden ? byId('workbench-state-status') : statusEl, error instanceof Error ? clientError(error.message) : ct('提交没有完成，请稍后重试。'), 'error');
 	} finally {
 		busy = false;
+		if (form) form.inert = false;
 	}
 };
 
@@ -406,11 +429,23 @@ const requestChange = (kind: 'modify' | 'remove') => {
 byId('wb-request-modify')?.addEventListener('click', () => requestChange('modify'));
 byId('wb-request-remove')?.addEventListener('click', () => requestChange('remove'));
 
-byId<HTMLInputElement>('wb-images')?.addEventListener('change', (event) => {
+byId<HTMLInputElement>('wb-images')?.addEventListener('change', async (event) => {
 	const input = event.target as HTMLInputElement;
-	void addFiles(Array.from(input.files ?? []));
-	input.value = '';
+	if (selecting || busy) return;
+	selecting = true;
+	input.disabled = true;
+	try {
+		await addFiles(Array.from(input.files ?? []));
+	} catch {
+		renderItems();
+		setStatus(imageFeedback, ct('图片读取失败，请重新选择。'), 'error');
+	} finally {
+		input.value = '';
+		input.disabled = false;
+		selecting = false;
+	}
 });
+form?.addEventListener('submit', event => event.preventDefault());
 form?.addEventListener('input', (event) => {
 	dirty = true;
 	const target = event.target as HTMLElement;
@@ -425,12 +460,19 @@ window.addEventListener('beforeunload', (event) => {
 
 const load = async () => {
 	try {
+		if (params.has('id') && !editing) {
+			toggle(loading, false);
+			toggle(missing, true);
+			return;
+		}
 		// 账号协议版本用于开通账号；投稿的发布授权条款是另一套版本，必须单独向投稿通道获取。
 		const [accountConfig, submissionConfig] = await Promise.all([
 			accountFetch('/api/account/config'),
 			fetch('/api/submissions/config', { headers: { Accept: 'application/json' } })
 				.then((response) => (response.ok ? response.json() : {}))
 				.catch(() => ({})),
+			// 编辑时，读取投稿详情已验证归属。新投稿须在填写前确认会话。
+			editing ? undefined : accountFetch('/api/account/me'),
 		]);
 		if (accountConfig.uploads_open === false) {
 			const save = byId<HTMLButtonElement>('wb-save');
@@ -455,10 +497,14 @@ const load = async () => {
 	} catch (error) {
 		toggle(loading, false);
 		const code = (error as Error & { status?: number }).status;
-		if (code === 401) { toggle(unauthenticated, true); return; }
+		if (code === 401) {
+			const login = byId<HTMLAnchorElement>('workbench-login');
+			if (login && editing) login.href = clientPath('/login/?next=' + encodeURIComponent(`/me/contribution/?id=${submissionId}`));
+			toggle(unauthenticated, true);
+			return;
+		}
 		if (code === 404) { toggle(missing, true); return; }
-		toggle(content, true);
-		setStatus(statusEl, error instanceof Error ? clientError(error.message) : ct('暂时无法打开投稿页面。'), 'error');
+		showAccountLoadError(error instanceof Error ? error.message : ct('暂时无法打开投稿页面。'));
 	}
 };
 

@@ -1422,9 +1422,9 @@ const renderRecordOverview = (record) => {
 	if (!record) {
 		const hasVisibleRecords = sortedRecords(filteredRecords()).length > 0;
 		return `<section class="record-overview-empty">
-		<div class="record-overview-empty-icon" aria-hidden="true">⌁</div>
+		<div class="record-overview-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM2 4h20v3H2zM9 11h6" /></svg></div>
 		<h3>${hasVisibleRecords ? '尚未选择档案' : '当前列表中没有档案'}</h3>
-		<p>${hasVisibleRecords ? '从左侧列表选择一条档案，这里才会加载图片和档案速览。' : '可以调整左侧的搜索或筛选条件，也可以新建一条档案。'}</p>
+		<p>${hasVisibleRecords ? '从档案列表中选择一件，查看图片和资料。' : '可以放宽搜索或筛选条件，也可以新建档案。'}</p>
 		${hasVisibleRecords ? '' : '<button class="publish-button" data-record-overview-action="new" type="button">新建档案</button>'}
 	</section>`;
 	}
@@ -1620,11 +1620,11 @@ const renderRecordList = () => {
 		const image = recordImages(record)[0];
 		const issueCount = maintenanceTasksForRecord(record).length;
 		const typeLabel = queryCodeLabel('object_type', record.core.object_type);
-		return `<button class="record-card ${record.core.item_id === state.activeId ? 'is-active' : ''}" data-id="${escapeHtml(record.core.item_id)}" type="button">
-			<span class="record-card-thumb">${image ? `<img src="${escapeHtml(image.thumbnailUrl || image.previewUrl)}" alt="" loading="lazy" decoding="async" />` : '<span aria-hidden="true">⌁</span>'}</span>
+		return `<button class="record-card ${record.core.item_id === state.activeId ? 'is-active' : ''}" data-id="${escapeHtml(record.core.item_id)}" type="button" aria-current="${record.core.item_id === state.activeId}">
+			<span class="record-card-thumb">${image ? `<img src="${escapeHtml(image.thumbnailUrl || image.previewUrl)}" alt="" loading="lazy" decoding="async" />` : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h5" /></svg>'}</span>
 			<span class="record-card-copy"><span class="record-card-title"><strong>${escapeHtml(record.core.title || '未命名藏品')}</strong><em class="record-status-chip is-${recordStatusTone(record)}">${escapeHtml(statusLabel(record))}</em></span>
 			<span class="record-card-meta">${escapeHtml(typeLabel)} · ${escapeHtml(record.core.date_display || '年代未知')}${albumFilterActive && record.core.object_type !== 'LET' ? ` · ${escapeHtml(record.core.object_type === 'ALB' ? '整册资料' : String(record.core.original_position ?? '').trim() || '页序未填')}` : ''}</span>
-			<small>${escapeHtml(record.core.item_id)}${issueCount ? ` · ${issueCount} 项待处理` : ''}</small></span>
+			<small>${escapeHtml(record.core.item_id)}${issueCount ? ` <span class="record-issues">${issueCount} 项待处理</span>` : ''}</small></span>
 		</button>`;
 	}).join('') : `<div class="record-list-empty">${state.recordBrowseMode === 'album-only' ? '当前没有匹配的相册，可清除条件或切换到按册归集、逐件查看。' : activeConditions ? '当前搜索或筛选没有匹配记录，可以放宽部分条件' : `暂无${statusName}档案`}</div>`;
 	elements.recordPagination.hidden = pageCount <= 1;
@@ -1675,8 +1675,11 @@ const renderWorkspaceNavigation = () => {
 	elements.withdrawnRecordsBadge.textContent = String(withdrawnCount);
 	elements.draftsBadge.textContent = String(state.drafts.length);
 	elements.recoveryBadge.textContent = String(state.recycleBin.length + state.history.length);
-	document.querySelectorAll('[data-workspace]').forEach((button) => {
-		button.classList.toggle('is-active', button.dataset.workspace === state.workspaceMode);
+	document.querySelectorAll('.desk-nav-button[data-workspace]').forEach((button) => {
+		const active = button.dataset.workspace === state.workspaceMode;
+		button.classList.toggle('is-active', active);
+		if (active) button.setAttribute('aria-current', 'page');
+		else button.removeAttribute('aria-current');
 	});
 	document.body.dataset.workspace = state.workspaceMode;
 	document.body.dataset.recordView = state.recordViewMode;
@@ -1684,7 +1687,9 @@ const renderWorkspaceNavigation = () => {
 	elements.recordsPane.hidden = !recordsWorkspaceActive;
 	elements.recordStatusNav.hidden = !recordsWorkspaceActive;
 	document.querySelectorAll('[data-record-status]').forEach((button) => {
-		button.classList.toggle('is-active', button.dataset.recordStatus === state.recordStatusFilter);
+		const active = button.dataset.recordStatus === state.recordStatusFilter;
+		button.classList.toggle('is-active', active);
+		button.setAttribute('aria-pressed', String(active));
 	});
 	elements.mobileRecordBrowserToggle.hidden = !recordsWorkspaceActive;
 	elements.recordBrowserContent.hidden = !recordsWorkspaceActive;
@@ -1950,7 +1955,7 @@ const updateHeader = () => {
 		elements.recordKicker.hidden = false;
 		elements.recordTitle.textContent = '档案管理';
 		elements.recordId.textContent = `${normalCount} 条正常档案${withdrawnCount ? ` · ${withdrawnCount} 条已撤销` : ''}`;
-		elements.saveState.textContent = '从左侧选择档案查看速览，再进入正式编辑';
+		elements.saveState.textContent = '先在档案列表中查看速览，再打开编辑页';
 		elements.saveState.classList.remove('is-dirty');
 		elements.saveDraftButton.disabled = true;
 		elements.publishButton.disabled = true;
@@ -3036,10 +3041,73 @@ const renderSpecific = () => {
 		<div class="section-heading secondary"><div><h4>其他属性字段</h4><p>待补的必填组自动展开；已填内容保留在分组中，关联编号集中在末尾。</p></div></div>${cards}${referenceMarkup}</section>`;
 };
 
+// 人工确认只属于当前图文版本。null 表示尚未勾选，false 表示维护者主动取消、需要单独核对。
+const currentPrivacyReview = () => {
+	const review = state.publicationReview;
+	if (!review?.reviewId || state.dirty || review.itemId !== state.current?.core.item_id
+		|| review.revision !== expectedRecordRevision() || !(review.expiresAt > Date.now())) return null;
+	return review;
+};
+
+const privacyProgress = () => {
+	const review = currentPrivacyReview();
+	const count = review?.checked.filter(Boolean).length ?? 0;
+	return { count, complete: count === privacyChecks.length, label: review ? `${count}/${privacyChecks.length}` : '待确认' };
+};
+
+const updatePrivacyControls = () => {
+	const review = currentPrivacyReview();
+	const surface = elements.editorSurface;
+	const action = surface.querySelector('[data-privacy-bulk]');
+	if (!review || !action) {
+		updateTaskSummary();
+		return;
+	}
+	const held = review.checked.filter(value => value === false).length;
+	const available = review.checked.filter(value => value === null).length;
+	const { label } = privacyProgress();
+	surface.querySelector('[data-privacy-progress]').textContent = `已确认 ${label}${held ? ` · ${held} 项须单独确认` : ''}`;
+	action.hidden = !available;
+	action.textContent = held ? `我已核对，勾选其余 ${available} 项` : '我已逐项核对，一键全选';
+	surface.querySelector('[data-privacy-undo]').hidden = !review.bulk.size;
+	updateTabCompletionBadges();
+	updateTaskSummary();
+};
+
+const changePrivacySelection = (control) => {
+	const review = currentPrivacyReview();
+	if (!review) {
+		state.publicationReview = null;
+		renderEditor();
+		showToast('清单已失效，请为当前图文重新生成检查清单。', true);
+		return;
+	}
+	if (control.matches('[data-privacy-index]')) {
+		const index = Number(control.dataset.privacyIndex);
+		review.checked[index] = control.checked;
+		review.bulk.delete(index);
+	} else {
+		const undo = control.matches('[data-privacy-undo]');
+		for (const input of elements.editorSurface.querySelectorAll('[data-privacy-index]')) {
+			const index = Number(input.dataset.privacyIndex);
+			if (input.disabled || (undo ? !review.bulk.has(index) : review.checked[index] !== null)) continue;
+			input.checked = !undo;
+			review.checked[index] = undo ? null : true;
+			if (undo) review.bulk.delete(index);
+			else review.bulk.add(index);
+		}
+	}
+	updatePrivacyControls();
+	if (control.hidden) {
+		const next = elements.editorSurface.querySelector('[data-privacy-bulk]:not([hidden]), [data-privacy-undo]:not([hidden])');
+		next?.focus({ preventScroll: true });
+	}
+};
+
 const renderPrivacy = () => {
 	const core = state.current.core;
-	const review = state.publicationReview;
-	const ready = Boolean(review?.reviewId && review.revision === expectedRecordRevision() && !state.dirty && review.expiresAt > Date.now());
+	const review = currentPrivacyReview();
+	const ready = Boolean(review);
 	const qualityWarnings = contentQualityWarnings();
 	const officialForCompare = state.officialSnapshot && pvIsPublished(state.officialSnapshot)
 		? state.officialSnapshot : null;
@@ -3049,18 +3117,38 @@ const renderPrivacy = () => {
 		? `相对当前已发布版本修改了 ${changeCount} 项，正式发布前请在“发布前预览”最后扫一眼对照。`
 		: '当前内容与已发布版本一致，没有需要对照的修改。'}</span>
 		<button class="issue-button" data-issue-tab="preview" type="button">查看发布前预览</button></div>` : '';
-	return `<section class="form-section"><div class="section-heading"><div><h3>隐私与正式发布</h3><p>每次发布都必须由你本人逐项检查，不能由程序代替判断。</p></div></div>
+	return `<section class="form-section"><div class="section-heading"><div><h3>隐私与正式发布</h3><p>核对这件档案的文字和图片。任何一项有疑问，请先留空。</p></div></div>
 		<div class="status-grid"><div class="status-card"><span>档案状态</span><strong>${escapeHtml(core.record_status === 'ACT' ? '有效' : core.record_status === 'WDR' ? '已撤销' : '草稿／暂停')}</strong></div>
 		<div class="status-card"><span>隐私等级</span><strong>${escapeHtml(core.privacy_level === 'G' ? '可公开' : core.privacy_level === 'R' ? '限制' : '待判断')}</strong></div>
 		<div class="status-card"><span>使用状态</span><strong>${escapeHtml(core.use_status === 'U3' ? '已发布' : '未发布')}</strong></div></div>
 		${renderContentQualityPanel(qualityWarnings, '发布前内容质量提示')}
 		${changeSummaryMarkup}
 		${state.publicationResult?.itemId === core.item_id ? `<p class="publication-result" role="status">${escapeHtml(state.publicationResult.message)} <a href="${escapeHtml(publicPreviewUrl(`/archive/${encodeURIComponent(core.item_id)}/`))}">查看当前公开页</a></p>` : ''}
-		<button class="quiet-button" type="button" data-prepare-publication>保存并生成本次检查清单</button>
-		<p class="privacy-warning">${ready ? '清单已绑定当前草稿、图片内容和顺序。请逐项人工确认；任何文字或图片变动后都须重新生成清单。' : '请先保存并生成检查清单，再逐项确认。没有完成或无法确定的项目应保持未选中。'}</p>
+		${ready ? `<div class="privacy-bulk">
+			<strong role="status" data-privacy-progress></strong>
+			<button class="quiet-button" type="button" data-privacy-bulk hidden>我已逐项核对，一键全选</button>
+			<button class="quiet-button" type="button" data-privacy-undo hidden>撤销一键勾选</button>
+			<small>只确认本次清单。手动取消的项目需单独勾选，修改图文后需重新核对。</small>
+		</div>` : '<button class="quiet-button" type="button" data-prepare-publication>保存并生成本次检查清单</button>'}
 		<ol class="privacy-list">${privacyChecks.map((text, index) => `<li><label class="privacy-item"><input type="checkbox" data-privacy-index="${index}" ${ready && review.checked?.[index] ? 'checked' : ''} ${ready ? '' : 'disabled'} /><span>${index + 1}. ${escapeHtml(text)}</span></label></li>`).join('')}</ol>
-		<div class="privacy-warning">保存草稿不会公开；必须由你本人确认本次图文版本，系统再执行正式检查与构建。</div>
+		<div class="privacy-warning">全部确认后，点击“检查并发布”才会提交。</div>
 	</section>`;
+};
+
+let privacyExpiryTimer;
+const schedulePrivacyExpiry = () => {
+	clearTimeout(privacyExpiryTimer);
+	const review = currentPrivacyReview();
+	if (!review) return;
+	privacyExpiryTimer = setTimeout(() => {
+		if (state.publicationReview !== review || activeOperation) return;
+		state.publicationReview = null;
+		if (state.activeTab === 'privacy' || state.activeTab === 'preview') {
+			renderEditor();
+			showToast('本次清单已过期，请重新生成并核对。', true);
+		} else updateTabCompletionBadges();
+		updateTaskSummary();
+	}, review.expiresAt - Date.now());
 };
 
 const preparePublicationReview = async () => {
@@ -3072,17 +3160,27 @@ const preparePublicationReview = async () => {
 		setBusy(true, '正在生成本次检查清单…', '核对当前草稿、图片内容和顺序');
 		const review = await apiPost('/api/publication-review', { itemId: record.core.item_id, expectedRevision: expectedRecordRevision() });
 		if (state.current !== record || state.editSequence !== sequence || state.dirty) throw new Error('生成期间内容已改变，请重新生成清单。');
-		state.publicationReview = review.reviewId ? { ...review, checked: privacyChecks.map(() => false) } : null;
+		state.publicationReview = review.reviewId && !review.issues?.length
+			? { ...review, itemId: record.core.item_id, checked: privacyChecks.map(() => null), bulk: new Set() }
+			: null;
+		schedulePrivacyExpiry();
 		state.validationIssues = review.issues ?? [];
 		if (state.validationIssues.length) {
 			state.activeTab = 'preview';
 			showToast('仍有待补项目，请按清单定位并补齐，当前不会发布。', true);
-		} else showToast('清单已生成，请人工逐项确认本次图文内容。');
+		}
 		renderTabs(); renderEditor(); updateHeader();
+		const action = elements.editorSurface.querySelector('[data-privacy-bulk]');
+		action?.focus({ preventScroll: true });
+		action?.scrollIntoView({ block: 'center' });
 	} catch (error) { showToast(error.message, true); }
 	finally { setBusy(false); }
 };
-document.addEventListener('click', event => { if (event.target.closest('[data-prepare-publication]')) void preparePublicationReview(); });
+elements.editorSurface.addEventListener('click', event => {
+	if (event.target.closest('[data-prepare-publication]')) void preparePublicationReview();
+	const action = event.target.closest('[data-privacy-bulk], [data-privacy-undo]');
+	if (action && !action.hidden && !activeOperation) changePrivacySelection(action);
+});
 
 const currentPreviewIssues = () => {
 	const issues = [];
@@ -3103,7 +3201,7 @@ const currentPreviewIssues = () => {
 	if (state.images.some((image) => image.kind === 'new') && !state.confirmedPublicationCopies) {
 		add('publication_copy_confirmation', 'images', '请先确认新增图片是经过筛选、压缩并完成必要脱敏的发布副本；确认后才能保存草稿。', 'publication-copy-confirm');
 	}
-	add('privacy_confirmation', 'privacy', '正式发布时仍需由你本人完成全部 13 项隐私检查。');
+	if (!privacyProgress().complete) add('privacy_confirmation', 'privacy', '正式发布前，请完成本次隐私检查。');
 	const serverIssues = state.validationIssues.filter((issue) =>
 		!issues.some((candidate) => candidate.code === issue.code ||
 			(candidate.field && candidate.field === issue.field && candidate.tab === issue.tab)));
@@ -3140,8 +3238,9 @@ const updateTaskSummary = () => {
 	const tabLabels = { basic: '基本资料', images: '发布图片', specific: '专属资料', privacy: '隐私确认' };
 	const counts = new Map(tabOrder.map((tab) => [tab, issues.filter((issue) => issue.tab === tab).length]));
 	const waitingForExactType = Boolean(state.pendingObjectCategory);
-	let title = '完成隐私检查并发布';
-	let detail = '资料与发布图片已齐备；发布前仍需由你本人逐项完成隐私判断。';
+	const privacy = privacyProgress();
+	let title = privacy.complete ? '隐私检查已确认' : '完成隐私检查并发布';
+	let detail = privacy.complete ? '请核对预览，确认无误后可正式发布。' : '资料与发布图片已齐备，请确认本次图文的隐私检查清单。';
 
 	if (readonly) {
 		title = state.current._admin?.canRestoreWithdrawn ? '如需修改，先恢复为草稿' : '保留为只读撤销记录';
@@ -3171,7 +3270,7 @@ const updateTaskSummary = () => {
 		elements.taskChips.innerHTML = `${tabOrder.map((tab) => {
 			const count = counts.get(tab) ?? 0;
 			return `<button class="task-chip ${count ? 'is-warning' : 'is-complete'}" type="button" data-task-tab="${tab}">${tabLabels[tab]} · ${count ? `待处理 ${count} 项` : '完成'}</button>`;
-		}).join('')}<button class="task-chip is-pending" type="button" data-task-tab="privacy">隐私确认 · 待人工确认</button>`;
+		}).join('')}<button class="task-chip ${privacy.complete ? 'is-complete' : 'is-pending'}" type="button" data-task-tab="privacy">隐私确认 · ${privacy.label}</button>`;
 	}
 	elements.taskSummary.hidden = false;
 };
@@ -3959,7 +4058,10 @@ function renderEditor() {
 	else if (state.activeTab === 'specific') elements.editorSurface.innerHTML = renderSpecific();
 	else if (state.activeTab === 'translation') elements.editorSurface.innerHTML = renderTranslation();
 	else if (state.activeTab === 'preview') elements.editorSurface.innerHTML = renderPreview();
-	else if (state.activeTab === 'privacy') elements.editorSurface.innerHTML = renderPrivacy();
+	else if (state.activeTab === 'privacy') {
+		elements.editorSurface.innerHTML = renderPrivacy();
+		updatePrivacyControls();
+	}
 	else elements.editorSurface.innerHTML = renderBasic();
 	elements.editorSurface.dataset.renderedTab = state.activeTab;
 	restoreEditorDetailsOpenState(previousDetailsOpen);
@@ -4003,8 +4105,9 @@ const updateTabCompletionBadges = () => {
 			badge.textContent = `${missingCount} 项`;
 			badge.className = 'is-warning';
 		} else if (tabName === 'privacy') {
-			badge.textContent = '待确认';
-			badge.className = 'is-pending';
+			const privacy = privacyProgress();
+			badge.textContent = privacy.label;
+			badge.className = privacy.complete ? 'is-complete' : 'is-pending';
 		} else if (tabName === 'preview') {
 			badge.textContent = '可预览';
 			badge.className = 'is-complete';
@@ -4614,15 +4717,21 @@ const publishCurrent = async () => {
 		showToast('请先逐项完成 13 项隐私与发布检查。', true);
 		return;
 	}
-	const review = state.publicationReview;
-	if (state.dirty || !review?.reviewId || review.revision !== expectedRecordRevision() || review.expiresAt <= Date.now()) {
-		state.publicationReview = null; renderEditor();
-		showToast('请先生成当前版本的检查清单，再逐项确认。', true); return;
+	const review = currentPrivacyReview();
+	if (!review) {
+		state.publicationReview = null;
+		renderEditor();
+		elements.editorSurface.querySelector('[data-prepare-publication]')?.focus();
+		showToast('请先生成当前版本的检查清单，再逐项确认。', true);
+		return;
 	}
 	const confirmations = privacyChecks.map((_, index) =>
-		Boolean(elements.editorSurface.querySelector(`[data-privacy-index="${index}"]`)?.checked));
+		review.checked[index] === true && Boolean(elements.editorSurface.querySelector(`[data-privacy-index="${index}"]`)?.checked));
 	if (confirmations.some((value) => !value)) {
-		showToast('还有隐私检查项目未确认，当前不会发布。', true);
+		const first = elements.editorSurface.querySelector('[data-privacy-index]:not(:checked)');
+		first?.focus({ preventScroll: true });
+		first?.scrollIntoView({ block: 'center' });
+		showToast(`还有 ${confirmations.filter(value => !value).length} 项待确认，请先核对。`, true);
 		return;
 	}
 	let operation;
@@ -4643,7 +4752,11 @@ const publishCurrent = async () => {
 	} catch (error) {
 		if (error.code === 'AUTH_EXPIRED') setSavePhase('auth');
 		else if (pendingWriteReview) setSavePhase('unknown');
-		if (error.code === 'PUBLICATION_REVIEW_REQUIRED') { state.publicationReview = null; renderEditor(); }
+		if (error.code === 'PUBLICATION_REVIEW_REQUIRED') {
+			state.publicationReview = null;
+			renderEditor();
+			updateTaskSummary();
+		}
 		if (error.issues?.length) {
 			state.validationIssues = error.issues;
 			// 发布失败时直接切到第一个出错的分区，并滚动定位到第一个出错的字段；
@@ -4884,6 +4997,9 @@ elements.editorSurface.addEventListener('click', (event) => {
 		setFieldValue('core', '', 'date_display', '年代未知'); renderEditor();
 	}
 });
+window.matchMedia('(max-width: 900px)').addEventListener('change', () => {
+	setMobileRecordBrowserOpen(elements.recordBrowserContent.classList.contains('is-open'));
+});
 mobileLayout.addEventListener('change', () => {
 	if (!isMobileLayout() && state.activeTab === 'quick') state.activeTab = 'basic';
 	if (isMobileLayout()) state.mobileScreen = state.current ? state.recordViewMode === 'editor' ? 'editor' : 'detail' : 'list';
@@ -5001,6 +5117,9 @@ elements.recordPagination.addEventListener('click', (event) => {
 	if (!Number.isInteger(nextPage) || nextPage < 1) return;
 	state.recordPage = nextPage;
 	renderRecordList();
+	const first = elements.recordList.querySelector('.record-card');
+	first?.focus({ preventScroll: true });
+	first?.scrollIntoView({ block: 'start' });
 });
 
 elements.newRecordButton.addEventListener('click', async () => {
@@ -5151,7 +5270,8 @@ elements.editorSurface.addEventListener('change', async (event) => {
 		return;
 	}
 	if (control.matches('[data-privacy-index]')) {
-		if (state.publicationReview?.checked) state.publicationReview.checked[Number(control.dataset.privacyIndex)] = control.checked;
+		changePrivacySelection(control);
+		return;
 	}
 	if (control.matches('.replacement-input')) {
 		const file = control.files?.[0];

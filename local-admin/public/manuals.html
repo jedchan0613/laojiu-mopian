@@ -10,7 +10,17 @@
 <section id="initialization-panel" class="panel" hidden aria-labelledby="initialization-heading"><h2 id="initialization-heading">首次建立维护记录</h2><p>系统核对当前没有正式说明书条目。请确认后保存第一份草稿，建立私密维护记录；保存不会公开资料。</p><label class="check"><input type="checkbox" id="initialize-empty">我已核对当前空目录，同意建立说明书维护记录。</label></section>
 <section id="operation-panel" class="panel" hidden aria-labelledby="operation-heading"><h2 id="operation-heading">维护操作进度</h2><p id="operation-status" role="status" aria-live="polite"></p><p class="hint">关闭页面不会取消已经开始的操作。重新进入后可查询结果，系统不会自动重新发布。</p><p class="hint">操作编号：<code id="operation-id"></code></p><div class="actions"><button id="operation-query" type="button">查询结果</button><button id="operation-stop" type="button" hidden>请求停止</button><button id="operation-resolve" type="button" hidden>核对异常结果</button></div><p id="operation-resolution-note" class="hint" hidden>核对不会再次发布；确实未开始的原请求将被封住，避免迟到后执行。无法证明的结果仍会暂停写入。</p></section>
 <section class="workspace-bar" aria-label="目录保存与发布"><p id="workspace-status">正在读取目录…</p><div class="actions"><button id="save" class="primary" type="button" disabled>保存目录草稿</button><button id="review" type="button" disabled hidden>发布前检查</button></div></section>
-<main id="object-workspace" class="desk-grid"><aside class="library"><div class="tabs" role="tablist" aria-label="维护内容"><button id="tab-documents" role="tab" aria-selected="true" data-tab="documents" disabled>说明书</button><button id="tab-models" role="tab" aria-selected="false" data-tab="models" disabled>型号</button><button id="tab-brands" role="tab" aria-selected="false" data-tab="brands" disabled>品牌</button></div><label class="search-label">查找资料<input id="library-search" type="search" placeholder="品牌、型号、版本或标识" disabled></label><button id="add" type="button" class="new-button" disabled>新增说明书</button><div id="library-list" aria-label="资料列表"></div></aside>
+<main id="object-workspace" class="desk-grid">
+  <aside class="library">
+    <div class="tabs" role="tablist" aria-label="维护内容">
+      <button id="tab-documents" role="tab" aria-selected="true" aria-controls="library-list" data-tab="documents" disabled>说明书</button>
+      <button id="tab-models" role="tab" aria-selected="false" aria-controls="library-list" tabindex="-1" data-tab="models" disabled>型号</button>
+      <button id="tab-brands" role="tab" aria-selected="false" aria-controls="library-list" tabindex="-1" data-tab="brands" disabled>品牌</button>
+    </div>
+    <label class="search-label">查找资料<input id="library-search" type="search" placeholder="品牌、型号、别名、版本或标识" disabled></label>
+    <button id="add" type="button" class="new-button" disabled>新增说明书</button>
+    <div id="library-list" role="tabpanel" aria-labelledby="tab-documents"></div>
+  </aside>
 <fieldset id="editor-fields" class="editor-fields" disabled><legend class="editor-legend">说明书资料编辑</legend><article id="manual-editor" class="editor" tabindex="-1"><div class="empty"><h2>从一条资料开始</h2><p>先建品牌和型号，再新增说明书。官方来源和站内阅读资料可以分别维护，也可以在同一版本中关联。</p></div></article></fieldset></main>
 <main id="medicine-workspace" class="desk-grid" hidden aria-label="药品说明书维护">
   <aside class="library" aria-label="药品目录">

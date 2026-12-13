@@ -108,9 +108,52 @@ const brandLabel=key=>state.catalog.brands.find(b=>b.brand_key===key)?.name||'�
 const modelLabel=key=>{const m=state.catalog.models.find(m=>m.model_key===key);return m?`${brandLabel(m.brand_key)} ${m.model_text||'型号未填写'}`:'型号未关联';};
 function title(row){return state.tab==='brands'?row.name||'未填写品牌':state.tab==='models'?`${brandLabel(row.brand_key)} ${row.model_text||'未填写型号'}`:`${row.model_keys.map(modelLabel).join('、')||'未关联型号'} · ${state.data.choices.kinds[row.document_kind]||'用途未选'}`;}
 function renderList(){
-  const list=$('library-list');list.replaceChildren();if(!state.catalog)return;const query=$('library-search').value.normalize('NFKC').toLowerCase().trim();const records=state.catalog[state.tab].filter(row=>!row.medicine_keys?.length).filter(row=>[title(row),row.edition_display,row[keyFor[state.tab]]].join(' ').normalize('NFKC').toLowerCase().includes(query));
-  list.append(el('p',`${records.length} 条${names[state.tab]}`,'record-count'));
-  for(const row of records){const key=row[keyFor[state.tab]],button=el('button','','record-button');button.type='button';button.setAttribute('aria-current',String(key===state.selected));button.append(el('strong',title(row)),el('small',state.tab==='documents'?`${row.edition_display||'版本待填'} · ${row.publication_status==='withdrawn'?'已撤下':state.data.state.published.documents.some(d=>d.manual_key===key&&d.publication_status!=='withdrawn')?'已有正式版本':'待审草稿'}`:key));button.onclick=()=>{state.selected=key;renderList();renderEditor();};list.append(button);}
+  const list = $('library-list');
+  if (!state.catalog) return;
+  const normalize = text => text.normalize('NFKC').toLowerCase().trim();
+  const query = normalize($('library-search').value);
+  const brands = new Map(state.catalog.brands.map(brand => [brand.brand_key, brand]));
+  const models = new Map(state.catalog.models.map(model => [model.model_key, model]));
+  const published = new Set(state.data.state.published.documents
+    .filter(doc => doc.publication_status !== 'withdrawn').map(doc => doc.manual_key));
+  const content = document.createDocumentFragment();
+  const count = el('p', '', 'record-count');
+  content.append(count);
+  let matches = 0;
+  for (const row of state.catalog[state.tab]) {
+    if (row.medicine_keys?.length) continue;
+    const key = row[keyFor[state.tab]];
+    const label = title(row);
+    if (query) {
+      const terms = [label, key, row.edition_display, ...(row.aliases ?? []), ...(row.keywords ?? [])];
+      const linkedModels = row.model_keys?.map(id => models.get(id)) ?? [row];
+      for (const model of linkedModels) {
+        if (!model) continue;
+        terms.push(model.product_name, ...(model.model_aliases ?? []), ...(brands.get(model.brand_key)?.aliases ?? []));
+      }
+      if (!normalize(terms.join(' ')).includes(query)) continue;
+    }
+    matches++;
+    const item = el('button', '', 'record-button');
+    item.type = 'button';
+    item.setAttribute('aria-current', String(key === state.selected));
+    const status = row.publication_status === 'withdrawn' ? '已撤下' : published.has(key) ? '已有正式版本' : '待审草稿';
+    const note = state.tab === 'documents' ? `${row.edition_display || '版本待填'} · ${status}` : key;
+    item.append(el('strong', label), el('small', note));
+    item.onclick = () => {
+      state.selected = key;
+      list.querySelector('[aria-current="true"]')?.setAttribute('aria-current', 'false');
+      item.setAttribute('aria-current', 'true');
+      renderEditor();
+      const editor = $('manual-editor');
+      editor.focus({ preventScroll: true });
+      const top = editor.getBoundingClientRect().top;
+      if (top < 0 || top > window.innerHeight / 2) editor.scrollIntoView({ block: 'start' });
+    };
+    content.append(item);
+  }
+  count.textContent = query && !matches ? '没有匹配结果，可清除搜索或尝试其他写法。' : `${matches} 条${names[state.tab]}`;
+  list.replaceChildren(content);
 }
 function bind(label,row,key,{type='text',max=200,hint='',options=null,wide=false,lines=3,onChange=null}={}){
   const box=el('label',label,wide?'wide':'');let input;
@@ -172,7 +215,7 @@ function renderEditor(){
   }
   if(row.publication_status==='withdrawn')editor.append(el('p','此条目已标记撤下，不会随目录发布。需要恢复时，从下方历史恢复为草稿后重新核对。','inline-help'));
   const base=section('版本与适用范围'),grid=el('div','','form-grid');
-  const models=el('div','','wide');models.append(el('p','明确适用型号'));const choices=el('div','','choice-list');if(!state.catalog.models.length)choices.append(el('p','请先在左侧“型号”中新增型号。','hint'));
+  const models=el('div','','wide');models.append(el('p','明确适用型号'));const choices=el('div','','choice-list');if(!state.catalog.models.length)choices.append(el('p','请先打开“型号”并新增型号。','hint'));
   for(const model of state.catalog.models){const label=el('label','','check'),check=el('input');check.type='checkbox';check.checked=row.model_keys.includes(model.model_key);check.onchange=()=>{row.model_keys=check.checked?[...row.model_keys,model.model_key]:row.model_keys.filter(k=>k!==model.model_key);changed();renderList();};label.append(check,el('span',modelLabel(model.model_key)));choices.append(label);}models.append(choices);grid.append(models);
   grid.append(bind('文档用途',row,'document_kind',{options:Object.entries(state.data.choices.kinds),onChange:renderList}),bind('资料版本',row,'edition_display',{max:150,onChange:renderList}),bind('适用地区',row,'region_display',{max:120}),bind('明确标注的文档日期',row,'edition_date',{type:'date',max:10,hint:'资料没有标注时留空。'}));
   const languages=el('div','','wide');languages.append(el('p','原文语言'));const languageChoices=el('div','','actions');for(const [key,text]of Object.entries(state.data.choices.languages)){const label=el('label','','check'),input=el('input');input.type='checkbox';input.checked=row.languages.includes(key);input.onchange=()=>{row.languages=input.checked?[...row.languages,key]:row.languages.filter(k=>k!==key);changed();};label.append(input,el('span',text));languageChoices.append(label);}languages.append(languageChoices);grid.append(languages);
@@ -215,11 +258,26 @@ function renderHistory(){
 function chooseObject(tab,key=null){
   state.tab=tab;
   state.selected=key;
-  for(const button of document.querySelectorAll('[data-tab]'))button.setAttribute('aria-selected',String(button.dataset.tab===tab));
+  for (const button of document.querySelectorAll('[data-tab]')) {
+    const selected = button.dataset.tab === tab;
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  }
+  $('library-list').setAttribute('aria-labelledby', 'tab-' + tab);
   $('add').textContent='新增'+names[tab];
   renderList();renderEditor();
 }
 document.querySelectorAll('[data-tab]').forEach(tab=>tab.addEventListener('click',()=>chooseObject(tab.dataset.tab)));
+document.querySelector('.tabs').addEventListener('keydown', event => {
+  const tabs = [...document.querySelectorAll('[data-tab]:enabled')];
+  const current = tabs.indexOf(event.target);
+  if (current < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const offset = event.key === 'ArrowRight' ? 1 : -1;
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + offset + tabs.length) % tabs.length;
+  tabs[next].focus();
+  tabs[next].click();
+});
 $('add').onclick=add;$('library-search').oninput=renderList;
 $('initialize-empty').onchange=applyControls;
 function saveDraft(){

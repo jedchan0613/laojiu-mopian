@@ -40,6 +40,10 @@ const items = [
 				</a>
 			))}
 		</nav>
+		<div class="account-panel" id="account-load-error" hidden>
+			<p class="account-status" role="alert" data-tone="error"></p>
+			<button type="button" class="ui-action ui-action--secondary">{ct('重试')}</button>
+		</div>
 		<slot />
 	</div>
 </BaseLayout>

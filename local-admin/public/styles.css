@@ -8,8 +8,11 @@
 }
 
 /* 能力未确认时保持隐藏，不能被导航的grid/flex覆盖。 */
-#manuals-manager-link[hidden],
-#mobile-manuals-manager-link[hidden] { display: none !important; }
+body.admin-v2 .desk-nav-button[hidden],
+body.admin-v2 .brand-pending[hidden],
+body.admin-v2 .mobile-more-dialog [hidden],
+body.admin-v2 .record-pagination[hidden],
+body.admin-v2 .record-filter-summary [hidden] { display: none !important; }
 
 /* 英文维护对照区沿用本地管理入口；草稿和原文不进入公开构建。 */
 body.admin-v2 .translation-panel { display: grid; gap: 1rem; }
@@ -1967,52 +1970,45 @@ body[data-workspace="query"] .editor-surface {
 	list-style: none;
 }
 
-.privacy-select-all {
+.privacy-bulk {
 	display: flex;
 	align-items: center;
-	gap: 0.8rem;
-	margin-bottom: 0.55rem;
-	padding: 0.72rem 0.82rem;
-	color: #f5efe3;
-	background: #4a5148;
-	border: 1px solid #646c61;
-	cursor: pointer;
+	flex-wrap: wrap;
+	gap: 0.5rem 1rem;
+	margin-bottom: 0.8rem;
+	padding: 0.85rem 1rem;
+	background: #edf1e9;
+	border-left: 3px solid #546746;
+	color: #36452e;
+	font-size: 0.92rem;
 }
 
-.privacy-select-all input {
-	flex: 0 0 auto;
-}
-
-.privacy-select-all span,
-.privacy-select-all strong,
-.privacy-select-all small {
-	display: block;
-}
-
-.privacy-select-all strong {
-	font-size: 0.8rem;
-}
-
-.privacy-select-all small {
-	margin-top: 0.2rem;
-	color: #d0cec4;
-	font-size: 0.68rem;
-}
+.privacy-bulk strong { margin-right: auto; font-variant-numeric: tabular-nums; }
+.privacy-bulk button { min-height: 44px; white-space: normal; }
+.privacy-bulk button[hidden] { display: none; }
+.privacy-bulk small { flex-basis: 100%; font-size: 0.85rem; line-height: 1.6; }
 
 .privacy-item {
 	display: flex;
 	align-items: flex-start;
 	gap: 0.8rem;
+	min-height: 48px;
 	padding: 0.7rem 0.82rem;
 	background: rgba(255, 255, 255, 0.48);
 	border: 1px solid #d0c8bb;
-	font-size: 0.78rem;
+	font-size: 0.92rem;
 	line-height: 1.65;
 }
 
+.privacy-item:has(input:enabled) { cursor: pointer; }
+.privacy-item:has(input:checked) { border-color: #a5b69d; background: #f3f6ef; }
+.privacy-item:has(input:focus-visible) { outline: 2px solid #4a5148; outline-offset: 2px; }
 .privacy-item input {
 	flex: 0 0 auto;
-	margin-top: 0.25rem;
+	width: 1.15rem;
+	height: 1.15rem;
+	margin: 0.17rem 0 0;
+	accent-color: #46603d;
 }
 
 .privacy-warning {
@@ -5386,8 +5382,8 @@ body.admin-v2 {
 	--admin-surface: #ffffff;
 	--admin-surface-soft: #f8fafc;
 	--admin-ink: #182230;
-	--admin-muted: #667085;
-	--admin-subtle: #98a2b3;
+	--admin-muted: #526176;
+	--admin-subtle: #606e82;
 	--admin-line: #e4e7ec;
 	--admin-line-strong: #d0d5dd;
 	--admin-accent: #4f46e5;
@@ -5460,6 +5456,8 @@ body.admin-v2 .brand-mark {
 }
 
 body.admin-v2 .brand-mark svg,
+body.admin-v2 .record-overview-empty-icon svg,
+body.admin-v2 .record-card-thumb svg,
 body.admin-v2 .new-record-button svg,
 body.admin-v2 .desk-nav-button svg,
 body.admin-v2 .back-to-library-button svg {
@@ -5483,12 +5481,15 @@ body.admin-v2 .brand h1 {
 body.admin-v2 .brand p {
 	margin: 0.16rem 0 0;
 	color: var(--admin-muted);
-	font-size: 0.68rem;
+	font-size: 0.75rem;
 	letter-spacing: 0;
 }
 
 body.admin-v2 .brand-pending {
 	margin-left: 0.35rem;
+	font-size: 0.75rem;
+	white-space: normal;
+	line-height: 1.45;
 	color: var(--admin-danger);
 	background: var(--admin-danger-soft);
 }
@@ -5520,7 +5521,7 @@ body.admin-v2 .desk-nav {
 	flex-direction: column;
 	gap: 1.1rem;
 	overflow-y: auto;
-	padding: 0 0.15rem;
+	padding: 0.25rem;
 }
 
 body.admin-v2 .desk-nav-group {
@@ -5531,7 +5532,7 @@ body.admin-v2 .desk-nav-group {
 body.admin-v2 .desk-nav-label {
 	margin: 0 0.5rem 0.25rem;
 	color: var(--admin-subtle);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 	font-weight: 700;
 	letter-spacing: 0.1em;
 }
@@ -5546,7 +5547,7 @@ body.admin-v2 .desk-nav-button {
 	background: transparent;
 	border: 1px solid transparent;
 	border-radius: var(--admin-radius-sm);
-	font-size: 0.76rem;
+	font-size: 0.86rem;
 	font-weight: 550;
 	text-decoration: none;
 }
@@ -5587,7 +5588,7 @@ body.admin-v2 .desk-nav-button small {
 	color: var(--admin-muted);
 	background: #f2f4f7;
 	border-radius: 999px;
-	font-size: 0.6rem;
+	font-size: 0.75rem;
 	white-space: nowrap;
 }
 
@@ -5600,7 +5601,7 @@ body.admin-v2 .sidebar-footer {
 	padding: 0.85rem 0.5rem 0;
 	color: var(--admin-muted);
 	border-top: 1px solid var(--admin-line);
-	font-size: 0.66rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .local-dot {
@@ -5648,7 +5649,7 @@ body.admin-v2 .records-pane-heading strong {
 
 body.admin-v2 .records-pane-heading span {
 	color: var(--admin-muted);
-	font-size: 0.66rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .records-pane-close {
@@ -5672,6 +5673,17 @@ body.admin-v2 .record-browser-content:not([hidden]) {
 	padding: 0.85rem 0.75rem 0.65rem;
 }
 
+/* 在短屏或展开高级筛选时，保留可读的结果区，整个侧栏仍可滚动。 */
+@media (min-width: 901px) {
+	body.admin-v2 .record-browser-content:not([hidden]) {
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+
+	body.admin-v2 .record-browser-content > :not(.record-list) { flex-shrink: 0; }
+	body.admin-v2 .record-browser-content .record-list { min-height: 11rem; }
+}
+
 body.admin-v2 .record-status-nav {
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0.2rem;
@@ -5687,7 +5699,7 @@ body.admin-v2 .record-status-button {
 	padding: 0.4rem;
 	color: var(--admin-muted);
 	border-radius: 0.48rem;
-	font-size: 0.7rem;
+	font-size: 0.82rem;
 	font-weight: 600;
 }
 
@@ -5700,7 +5712,7 @@ body.admin-v2 .record-status-button.is-active {
 
 body.admin-v2 .record-status-button small {
 	color: inherit;
-	font-size: 0.6rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .search-box {
@@ -5738,7 +5750,7 @@ body.admin-v2 .search-box input {
 	background: #fff;
 	border: 1px solid var(--admin-line-strong);
 	border-radius: var(--admin-radius-sm);
-	font-size: 0.72rem;
+	font-size: 0.87rem;
 }
 
 body.admin-v2 .search-box input::placeholder {
@@ -5757,18 +5769,21 @@ body.admin-v2 .record-tools {
 	margin-top: 0.55rem;
 }
 
+body.admin-v2 .record-tools label { min-width: 0; }
+body.admin-v2 .record-tools label:last-child { grid-column: 1 / -1; }
+
 body.admin-v2 .record-tools select,
 body.admin-v2 .record-tools input {
 	width: 100%;
 	min-width: 0;
 	box-sizing: border-box;
 	min-height: 2.15rem;
-	padding: 0.38rem 1.55rem 0.38rem 0.55rem;
+	padding: 0.38rem 0.35rem;
 	color: #475467;
 	background: #fff;
 	border: 1px solid var(--admin-line);
 	border-radius: 0.5rem;
-	font-size: 0.66rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-tools option {
@@ -5794,7 +5809,7 @@ body.admin-v2 .record-advanced > summary {
 	align-items: center;
 	justify-content: space-between;
 	color: var(--admin-ink);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	font-weight: 650;
 	cursor: pointer;
 }
@@ -5802,7 +5817,7 @@ body.admin-v2 .record-advanced > summary {
 body.admin-v2 .record-advanced > summary small,
 body.admin-v2 #record-query-state {
 	color: var(--admin-muted);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 	font-weight: 400;
 }
 
@@ -5817,7 +5832,7 @@ body.admin-v2 .record-advanced-fields label {
 	display: grid;
 	gap: 0.22rem;
 	color: var(--admin-muted);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-advanced-fields select {
@@ -5828,7 +5843,7 @@ body.admin-v2 .record-advanced-fields select {
 	background: #fff;
 	border: 1px solid var(--admin-line-strong);
 	border-radius: 0.5rem;
-	font-size: 0.65rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 #record-query-state {
@@ -5838,7 +5853,7 @@ body.admin-v2 #record-query-state {
 
 body.admin-v2 #record-query-refresh {
 	padding: 0;
-	font-size: 0.64rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-filter-summary {
@@ -5854,13 +5869,13 @@ body.admin-v2 .record-filter-summary .record-count {
 
 body.admin-v2 .record-filter-summary .text-button {
 	flex: 0 0 auto;
-	font-size: 0.64rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-count {
 	margin: 0.75rem 0.2rem 0.42rem;
 	color: var(--admin-muted);
-	font-size: 0.65rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-list {
@@ -5885,13 +5900,13 @@ body.admin-v2 .record-browse-modes {
 
 body.admin-v2 .record-browse-modes button {
 	flex: 1;
-	padding: 0.5rem 0.35rem;
+	padding: 0.5rem 0.15rem;
 	color: var(--admin-muted);
 	background: transparent;
 	border: 1px solid transparent;
 	border-radius: 0.45rem;
 	font: inherit;
-	font-size: 0.68rem;
+	font-size: 0.75rem;
 	cursor: pointer;
 }
 
@@ -5905,7 +5920,7 @@ body.admin-v2 .record-browse-modes button.is-active {
 body.admin-v2 .record-browse-help {
 	margin: 0.45rem 0.2rem 0.65rem;
 	color: var(--admin-muted);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 	line-height: 1.65;
 }
 
@@ -5938,7 +5953,7 @@ body.admin-v2 .record-album-context small,
 body.admin-v2 .record-album-context p {
 	margin: 0;
 	color: var(--admin-muted);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 	line-height: 1.65;
 }
 
@@ -5959,7 +5974,7 @@ body.admin-v2 .record-browser-notice {
 	color: var(--admin-ink);
 	background: #fff6df;
 	border-radius: 0.5rem;
-	font-size: 0.68rem;
+	font-size: 0.75rem;
 	line-height: 1.7;
 	overflow-wrap: anywhere;
 }
@@ -5976,6 +5991,8 @@ body.admin-v2 .record-album-card .record-status-chip {
 
 body.admin-v2 .record-card {
 	display: grid;
+	flex-shrink: 0;
+	scroll-margin-block: 0.3rem;
 	grid-template-columns: 3.05rem minmax(0, 1fr);
 	gap: 0.65rem;
 	align-items: center;
@@ -6037,9 +6054,15 @@ body.admin-v2 .record-card-title {
 
 body.admin-v2 .record-card-title strong {
 	min-width: 0;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	white-space: normal;
+	line-height: 1.45;
 	color: var(--admin-ink);
 	font-family: inherit;
-	font-size: 0.75rem;
+	font-size: 0.9rem;
+	overflow-wrap: anywhere;
 	font-weight: 650;
 	letter-spacing: 0;
 }
@@ -6048,7 +6071,7 @@ body.admin-v2 .record-card-meta {
 	overflow: hidden;
 	color: var(--admin-muted);
 	font-family: inherit;
-	font-size: 0.64rem;
+	font-size: 0.78rem;
 	letter-spacing: 0;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -6062,8 +6085,18 @@ body.admin-v2 .record-card-copy > small {
 	background: transparent;
 	border-radius: 0;
 	font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-	font-size: 0.56rem;
-	text-overflow: ellipsis;
+	font-size: 0.75rem;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+body.admin-v2 .record-card .record-issues {
+	display: inline-block;
+	color: var(--admin-warning);
+	font-family: system-ui, sans-serif;
+	font-size: 0.75rem;
+	line-height: 1.5;
+	letter-spacing: normal;
 	white-space: nowrap;
 }
 
@@ -6076,7 +6109,7 @@ body.admin-v2 .record-status-chip {
 	color: var(--admin-muted);
 	background: #f2f4f7;
 	border-radius: 999px;
-	font-size: 0.56rem;
+	font-size: 0.75rem;
 	font-style: normal;
 	font-weight: 650;
 	white-space: nowrap;
@@ -6108,10 +6141,14 @@ body.admin-v2 .record-pagination {
 
 body.admin-v2 .record-pagination span {
 	color: var(--admin-muted);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
+	text-align: center;
 }
 
 body.admin-v2 .record-page-button {
+	flex-shrink: 0;
+	min-height: 2.25rem;
+	font-size: 0.8rem;
 	color: #475467;
 	background: #fff;
 	border: 1px solid var(--admin-line);
@@ -6165,7 +6202,7 @@ body.admin-v2 .eyebrow {
 	margin: 0 0 0.28rem;
 	color: var(--admin-accent);
 	font-family: inherit;
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 	font-weight: 700;
 	letter-spacing: 0.08em;
 }
@@ -6184,14 +6221,14 @@ body.admin-v2 .record-id {
 	margin: 0.3rem 0 0;
 	color: var(--admin-muted);
 	font-family: inherit;
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	letter-spacing: 0;
 }
 
 body.admin-v2 .save-state {
 	margin: 0.18rem 0 0;
 	color: var(--admin-subtle);
-	font-size: 0.66rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .save-state.is-dirty {
@@ -6211,7 +6248,7 @@ body.admin-v2 .record-more-actions > summary {
 	min-height: 2.3rem;
 	padding: 0.52rem 0.78rem;
 	border-radius: var(--admin-radius-sm);
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 620;
 }
 
@@ -6271,7 +6308,7 @@ body.admin-v2 .notice {
 	border: 1px solid #b2ddff;
 	border-left: 3px solid #2e90fa;
 	border-radius: var(--admin-radius-sm);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .notice strong {
@@ -6333,7 +6370,7 @@ body.admin-v2 .tab {
 	padding: 0.55rem 0.6rem;
 	color: var(--admin-muted);
 	border-radius: 0.52rem;
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	font-weight: 620;
 }
 
@@ -6405,10 +6442,14 @@ body.admin-v2 .field-card {
 }
 
 body.admin-v2 .field-card dt,
-body.admin-v2 .field-label,
 body.admin-v2 .field-context,
 body.admin-v2 .field-help {
 	color: var(--admin-muted);
+}
+
+body.admin-v2 .form-field:not(.is-invalid) > .field-label {
+	color: var(--admin-ink);
+	font-weight: 600;
 }
 
 body.admin-v2 .field-card dd {
@@ -6521,7 +6562,7 @@ body.admin-v2 .record-reference > summary {
 
 body.admin-v2 .record-reference > summary small {
 	color: var(--admin-muted);
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	font-weight: 400;
 }
 
@@ -6577,7 +6618,7 @@ body.admin-v2 .recovery-tabs small {
 	padding-inline: 0.25rem;
 	background: rgba(255, 255, 255, 0.72);
 	border-radius: 999px;
-	font-size: 0.65rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .maintenance-record-card,
@@ -6687,7 +6728,7 @@ body.admin-v2 .busy-cancel-button {
 	border: 1px solid var(--admin-line-strong);
 	border-radius: var(--admin-radius-sm);
 	cursor: pointer;
-	font-size: 0.72rem;
+	font-size: 0.75rem;
 	font-weight: 620;
 }
 
@@ -6765,7 +6806,7 @@ body.admin-v2 .record-overview-image-count {
 	color: #fff;
 	background: rgba(16, 24, 40, 0.68);
 	border-radius: 999px;
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 	backdrop-filter: blur(5px);
 }
 
@@ -6802,7 +6843,7 @@ body.admin-v2 .record-overview-heading {
 body.admin-v2 .record-overview-heading small {
 	color: var(--admin-subtle);
 	font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-	font-size: 0.65rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-overview-intro h3 {
@@ -6866,7 +6907,7 @@ body.admin-v2 .record-overview-card-heading > div {
 
 body.admin-v2 .record-overview-card-heading span {
 	color: var(--admin-subtle);
-	font-size: 0.6rem;
+	font-size: 0.75rem;
 	font-weight: 700;
 	letter-spacing: 0.08em;
 }
@@ -6878,7 +6919,7 @@ body.admin-v2 .record-overview-card-heading h4 {
 
 body.admin-v2 .record-overview-card-heading > small {
 	color: var(--admin-warning);
-	font-size: 0.62rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .text-button {
@@ -6887,7 +6928,7 @@ body.admin-v2 .text-button {
 	background: transparent;
 	border: 0;
 	cursor: pointer;
-	font-size: 0.68rem;
+	font-size: 0.75rem;
 	font-weight: 650;
 }
 
@@ -6916,14 +6957,14 @@ body.admin-v2 .record-overview-details > div:nth-child(even) {
 body.admin-v2 .record-overview-details dt {
 	margin-bottom: 0.25rem;
 	color: var(--admin-subtle);
-	font-size: 0.6rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-overview-details dd {
 	margin: 0;
 	overflow-wrap: anywhere;
 	color: #344054;
-	font-size: 0.7rem;
+	font-size: 0.75rem;
 	font-weight: 560;
 	line-height: 1.55;
 }
@@ -6947,7 +6988,7 @@ body.admin-v2 .record-overview-task {
 	border-left: 3px solid #98a2b3;
 	border-radius: var(--admin-radius-sm);
 	cursor: pointer;
-	font-size: 0.69rem;
+	font-size: 0.75rem;
 	line-height: 1.5;
 }
 
@@ -6970,7 +7011,7 @@ body.admin-v2 .record-overview-task:hover {
 body.admin-v2 .record-overview-task small {
 	flex: 0 0 auto;
 	color: var(--admin-accent);
-	font-size: 0.6rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-overview-more {
@@ -6979,7 +7020,7 @@ body.admin-v2 .record-overview-more {
 	background: transparent;
 	border: 0;
 	cursor: pointer;
-	font-size: 0.66rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-overview-clear {
@@ -6994,7 +7035,7 @@ body.admin-v2 .record-overview-clear {
 }
 
 body.admin-v2 .record-overview-clear span {
-	font-size: 0.66rem;
+	font-size: 0.75rem;
 }
 
 body.admin-v2 .record-overview-empty {
@@ -7064,22 +7105,14 @@ body.admin-v2 .record-overview-empty p {
 	}
 
 	body.admin-v2 .desk-nav {
-		display: flex;
-		flex-direction: row;
-		gap: 0.45rem;
-		overflow-x: auto;
-		padding-bottom: 0.2rem;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(8.55rem, 1fr));
+		gap: 0.35rem;
+		overflow: visible;
 	}
 
 	body.admin-v2 .desk-nav-group {
-		display: flex;
-		flex: 0 0 auto;
-		gap: 0.25rem;
-	}
-
-	body.admin-v2 .desk-nav-group + .desk-nav-group {
-		padding-left: 0.45rem;
-		border-left: 1px solid var(--admin-line);
+		display: contents;
 	}
 
 	body.admin-v2 .desk-nav-label,
@@ -7090,6 +7123,9 @@ body.admin-v2 .record-overview-empty p {
 	body.admin-v2 .desk-nav-button {
 		display: inline-flex;
 		width: auto;
+		justify-content: flex-start;
+		min-height: 44px;
+		padding-inline: 0.45rem;
 		white-space: nowrap;
 	}
 
@@ -7109,7 +7145,7 @@ body.admin-v2 .record-overview-empty p {
 		background: var(--admin-surface-soft);
 		border: 1px solid var(--admin-line);
 		border-radius: var(--admin-radius-sm);
-		font-size: 0.72rem;
+		font-size: 0.75rem;
 		font-weight: 620;
 	}
 
@@ -7275,10 +7311,10 @@ body.admin-v2 .record-overview-empty p {
 .homepage-cover-setting strong { display: flex; align-items: baseline; gap: 0.5rem; font-size: 0.85rem; color: #26334d; }
 .homepage-cover-setting strong span { color: #64748b; font-size: 0.75rem; font-weight: 400; }
 .homepage-cover-setting p { margin: 0.3rem 0 0.2rem; font-size: 0.8rem; line-height: 1.6; }
-.homepage-cover-setting small { color: #64748b; font-size: 0.74rem; line-height: 1.6; }
+.homepage-cover-setting small { color: #64748b; font-size: 0.75rem; line-height: 1.6; }
 .homepage-cover-setting > button { flex-shrink: 0; white-space: nowrap; }
 .image-card.is-homepage-cover { border-color: #b6b0fb; box-shadow: 0 0 0 1px #e7e5ff; }
-.image-meta .homepage-cover-badge { display: inline-block; margin-left: 0.35rem; padding: 0.12rem 0.4rem; border: 1px solid #d8d3ff; border-radius: 5px; background: #f0efff; color: #5145b7; font-size: 0.7rem; font-style: normal; font-weight: 600; }
+.image-meta .homepage-cover-badge { display: inline-block; margin-left: 0.35rem; padding: 0.12rem 0.4rem; border: 1px solid #d8d3ff; border-radius: 5px; background: #f0efff; color: #5145b7; font-size: 0.75rem; font-style: normal; font-weight: 600; }
 .homepage-cover-button[aria-pressed="true"] { color: #5145b7; border-color: #c8c1ff; background: #f0efff; }
 @media (max-width: 480px) {
 	.homepage-cover-setting { flex-wrap: wrap; padding: 0.75rem; }
@@ -7312,7 +7348,7 @@ body.admin-v2 .record-action-dock { width: auto; }
 	body.admin-v2 .sidebar { padding: 0.75rem 1rem; }
 	body.admin-v2 .brand { padding: 0; }
 	body.admin-v2 .brand h1 { font-size: 1rem; }
-	body.admin-v2 .brand p { font-size: 0.7rem; }
+	body.admin-v2 .brand p { font-size: 0.75rem; }
 	body.admin-v2 .sidebar > .new-record-button,
 	body.admin-v2 .desk-nav,
 	body.admin-v2 .mobile-record-browser-toggle:not([hidden]),
@@ -7345,7 +7381,22 @@ body.admin-v2 .record-action-dock { width: auto; }
 	body.admin-v2 .record-card { min-width: 0; }
 	body.admin-v2 .record-card-copy { min-width: 0; }
 	body.admin-v2 .record-card small { overflow-wrap: anywhere; }
-	body.admin-v2 .record-pagination { flex-wrap: wrap; }
+	body.admin-v2 .record-pagination { gap: 0.3rem; }
+	body.admin-v2 .record-pagination span { flex: 1; }
+	body.admin-v2 .record-tools :is(input, select),
+	body.admin-v2 .record-advanced-fields select,
+	body.admin-v2 .search-box input { font-size: 16px; }
+	body.admin-v2 .record-filter-panel .record-tools label:first-child,
+	body.admin-v2 .record-filter-panel .record-tools label:nth-last-child(2) { grid-column: 1 / -1; }
+	body.admin-v2 .records-pane-heading .quiet-button,
+	body.admin-v2 .mobile-filter-toggle { font-size: 0.9rem; }
+	body.admin-v2 .record-advanced > summary { min-height: 44px; }
+	body.admin-v2 :is(input, textarea, select, button, summary) {
+		scroll-margin-bottom: calc(5rem + env(safe-area-inset-bottom));
+	}
+	body.admin-v2.has-record-action-dock :is(input, textarea, select, button, summary) {
+		scroll-margin-bottom: calc(9rem + env(safe-area-inset-bottom));
+	}
 	body.admin-v2 .workspace { padding: 0.9rem 0.75rem calc(6rem + env(safe-area-inset-bottom)); min-width: 0; }
 	body.admin-v2 .workspace-title { width: 100%; min-width: 0; }
 	body.admin-v2 .workspace-title > div { min-width: 0; }

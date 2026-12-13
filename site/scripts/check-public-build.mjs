@@ -154,7 +154,8 @@ const scriptTreeIncludes = (scriptPath, marker, visited = new Set()) => {
 	if (contents.includes(marker)) return true;
 	const basePath = normalizedPath.slice(0, normalizedPath.lastIndexOf('/') + 1);
 	const importPaths = [
-		...[...contents.matchAll(/\bimport\s*(?:[^"'()]*?\sfrom\s*)?["']([^"']+)["']/g)].map((match) => match[1]),
+		// 打包器会将具名导入压缩为 import{a as b}from"./module.js"。
+		...[...contents.matchAll(/\bimport\s*(?:[^"'();]*?\bfrom\s*)?["']([^"']+)["']/g)].map((match) => match[1]),
 		...[...contents.matchAll(/\bimport\s*\(\s*[`"']([^`"']+)[`"']/g)].map((match) => match[1]),
 	];
 	return importPaths.some((importPath) => scriptTreeIncludes(normalizePublicPath(importPath, basePath), marker, visited));

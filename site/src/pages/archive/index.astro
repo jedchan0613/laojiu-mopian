@@ -35,6 +35,10 @@ const placeFacetsById = new Map(publishedViews.map(view => [
 const placeLabels = Object.assign({}, ...[...placeFacetsById.values()].map(facets => facets.labels));
 const availablePlaces = [...new Set([...placeFacetsById.values()].flatMap(facets => facets.values))]
   .sort((left, right) => (placeLabels[left] ?? left).localeCompare(placeLabels[right] ?? right, locale));
+const placeCounts = new Map<string, number>();
+for (const { values } of placeFacetsById.values()) {
+  for (const value of new Set(values)) placeCounts.set(value, (placeCounts.get(value) ?? 0) + 1);
+}
 const tagLabels = Object.assign({}, ...publishedViews.map(view => view.tagLabels));
 const availableTags = [...new Set(publishedViews.flatMap((view) => view.canonicalTags))];
 
@@ -53,7 +57,7 @@ for (const view of publishedViews) {
   browsePlaceMap.set(value, {
     label: placeLabels[value] ?? value,
     value,
-    count: publishedViews.filter(candidate => placeFacetsById.get(candidate.id)?.values.includes(value)).length,
+    count: placeCounts.get(value) ?? 0,
     level: Math.min(existing?.level ?? level, level),
   });
 }
@@ -62,7 +66,7 @@ const placeBrowseEntries = [...browsePlaceMap.values()]
     || right.count - left.count || left.label.localeCompare(right.label, locale))
   .slice(0, 6);
 const placeChoices = [...placeBrowseEntries.map(entry => entry.value), ...availablePlaces.filter(place => !placeBrowseEntries.some(entry => entry.value === place))]
-  .map(value => ({ value, label: placeLabels[value] ?? value, count: publishedViews.filter(view => placeFacetsById.get(view.id)?.values.includes(value)).length }));
+  .map(value => ({ value, label: placeLabels[value] ?? value, count: placeCounts.get(value) ?? 0 }));
 // “最近收录”以首次录入日期为准；实物获得日期只在缺少录入日期时兜底。
 // 同一天录入时继续比较更新时间、获得日期和永久编号，保证结果稳定。
 const publishedEntries = [...publishedViews]
@@ -114,7 +118,7 @@ const cardDataJson=serializeHtmlJson(Object.fromEntries(publishedEntries.map(({v
         <div class="archive-search-field">
           <label for="archive-search" class="archive-search-label">{t("关键词搜索", locale)}</label>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-          <input id="archive-search" type="search" placeholder={t("题名、地点或关键词", locale)} autocomplete="off" spellcheck={false} aria-controls="archive-list" />
+          <input id="archive-search" type="search" enterkeyhint="search" placeholder={t("题名、地点或关键词", locale)} autocomplete="off" spellcheck={false} aria-controls="archive-list" />
         </div>
         <div class="archive-search-assist" id="archive-search-assist" hidden>
           <span>{t("相关线索", locale)}</span>
@@ -149,10 +153,10 @@ const cardDataJson=serializeHtmlJson(Object.fromEntries(publishedEntries.map(({v
             { value: '', label: t('全部年代', locale) },
             ...decadeOptions.map(({value, label}) => ({ value, label: value === 'unknown' ? t(label, locale) : t('{0}年代', locale, {0:value}), count: publishedViews.filter(view => value === 'unknown' ? !view.decade : view.decade === value).length })),
           ]} />
-          <ArchiveFilterChoices id="archive-place" label={t('地点', locale)} searchLabel={t('关键词搜索', locale)} choices={[
+          <ArchiveFilterChoices id="archive-place" label={t('地点', locale)} searchLabel={t('关键词搜索', locale)} emptyLabel={t('没有匹配的选项，请换个关键词。', locale)} choices={[
             { value: '', label: t('全部地点', locale) }, ...placeChoices,
           ]} />
-          <ArchiveFilterChoices id="archive-tag" label={t('标签', locale)} searchLabel={t('关键词搜索', locale)} choices={[
+          <ArchiveFilterChoices id="archive-tag" label={t('标签', locale)} searchLabel={t('关键词搜索', locale)} emptyLabel={t('没有匹配的选项，请换个关键词。', locale)} choices={[
             { value: '', label: t('全部标签', locale) },
             ...availableTags.map(tag => ({ value: tag, label: tagLabels[tag] ?? tag })),
           ]} />
@@ -173,6 +177,7 @@ const cardDataJson=serializeHtmlJson(Object.fromEntries(publishedEntries.map(({v
       <p
         class="results-summary"
         id="archive-results-summary"
+        data-loading-likes={t('正在按点赞数排序…', locale)}
         tabindex="-1"
         role="status"
         aria-live="polite"
@@ -181,7 +186,7 @@ const cardDataJson=serializeHtmlJson(Object.fromEntries(publishedEntries.map(({v
         {t("共", locale)} {publishedViews.length} {t("件档案", locale)}
       </p>
       <details class="archive-sort-menu" data-sort-menu>
-        <summary aria-label={t('排序方式', locale)}><span data-choice-label>{t('最近收录', locale)}</span><span class="archive-menu-chevron" aria-hidden="true"></span></summary>
+        <summary><span class="archive-search-label">{t('排序方式', locale)} </span><span data-choice-label>{t('最近收录', locale)}</span><span class="archive-menu-chevron" aria-hidden="true"></span></summary>
         <div class="archive-sort-options">
           <ArchiveFilterChoices id="archive-sort" label={t('排序方式', locale)} variant="sort" selected="recent" choices={[
             { value: 'relevance', label: t('按相关度', locale), disabled: true },
@@ -194,6 +199,7 @@ const cardDataJson=serializeHtmlJson(Object.fromEntries(publishedEntries.map(({v
         </div>
       </details>
       </div>
+      <p class="results-summary" id="archive-likes-error" role="status" hidden></p>
       <button class="ui-action ui-action--secondary" id="archive-search-retry" type="button" hidden>
         {t('重试全文搜索', locale)}
       </button>
@@ -306,7 +312,7 @@ const cardDataJson=serializeHtmlJson(Object.fromEntries(publishedEntries.map(({v
 <script>
 import {clientText as ct,clientLocale} from '../../i18n/client';
 
-import '../../scripts/archive-likes';
+import { loadArchiveLikeCounts } from '../../scripts/archive-likes';
 import { normalizeArchivePlace } from '../../../../shared/archive-place-filters.mjs';
 import { setupArchiveFilterControls } from '../../scripts/archive-filter-controls';
   import {
@@ -367,33 +373,34 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   let restorationToken = 0;
   // 访客手动选择过排序方式后，不再自动切换到“按相关度”。
   let userChosenSort = false;
-  // 「最多点赞」排序使用的计数：由点赞脚本在拿到计数后逐件通知本页。
+  // 等全部计数到齐后再排列一次，避免逐件刷新打断滚动、阅读和键盘焦点。
   const likeCounts = new Map<string, number>();
-  let likesAvailable = true;
+  let likesState: 'idle' | 'loading' | 'ready' | 'error' = 'idle';
+  const likesError = document.querySelector<HTMLElement>('#archive-likes-error');
 
   document.addEventListener('archive-likes-updated', (event) => {
     const detail = (event as CustomEvent<{ itemId?: string; count?: number }>).detail;
     if (!detail?.itemId || !Number.isInteger(detail.count) || (detail.count ?? -1) < 0) return;
     likeCounts.set(detail.itemId, detail.count ?? 0);
-    // 计数到达后如果正按点赞排序，立即按最新计数重排（包括刚点赞的那件）。
-    if (sortSelect?.value === 'likes') updateArchiveResults();
+    if (likesState === 'ready' && sortSelect?.value === 'likes') updateArchiveResults();
   });
 
-  document.addEventListener('archive-likes-unavailable', () => {
-    likesAvailable = false;
-    syncLikesSortOption();
-    if (sortSelect?.value === 'likes') {
+  const ensureLikeCounts = async () => {
+    likesState = 'loading';
+    if (likesError) likesError.hidden = true;
+    likesState = await loadArchiveLikeCounts() ? 'ready' : 'error';
+    if (sortSelect?.value !== 'likes') return;
+    if (likesState === 'error') {
       sortSelect.value = 'recent';
       userChosenSort = false;
-      updateArchiveResults();
-      updateFiltersInAddress();
+      if (likesError) {
+        likesError.textContent = ct('点赞服务暂时不可用');
+        likesError.hidden = false;
+      }
     }
-  });
-
-  const syncLikesSortOption = () => {
-    const likesOption = sortSelect?.querySelector<HTMLOptionElement>('option[value="likes"]');
-    if (likesOption) likesOption.disabled = !likesAvailable;
-    filterControls.sync();
+    updateArchiveResults();
+    updateFiltersInAddress();
+    restoreBrowsePosition();
   };
 
   // 分类、排序和分页直接使用页面轻量数据；只有关键词搜索才需要全文索引。
@@ -576,7 +583,6 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
       if (titleOrder !== 0) return titleOrder;
       return Number(left.dataset.archiveOriginalIndex ?? 0) - Number(right.dataset.archiveOriginalIndex ?? 0);
     });
-    archiveList.append(...archiveEntries);
   };
 
   const renderSearchHighlights = (terms: string[]) => {
@@ -667,7 +673,8 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
         tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
       }
     }
-    const tagLabel = (value: string) => Array.from(tagSelect.options).find((option) => option.value === value)?.textContent?.trim() ?? value;
+    const tagLabels = new Map(Array.from(tagSelect.options, option => [option.value, option.label || option.textContent?.trim()]));
+    const tagLabel = (value: string) => tagLabels.get(value) || value;
     const suggestions = [...tagCounts.entries()]
       .sort((left, right) => {
         const leftNear = terms.some((term) => normalizeSearchText(tagLabel(left[0])).includes(term));
@@ -691,10 +698,15 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     currentPage = Math.min(Math.max(1, currentPage), totalPages);
     const startIndex = (currentPage - 1) * pageSize;
     const endIndex = Math.min(startIndex + pageSize, matchingEntries.length);
-    matchingEntries.forEach((entry, index) => {
-      entry.hidden = index < startIndex || index >= endIndex;
-    });
-    for(const entry of archiveEntries)showArchiveCard(entry,cardData[entry.dataset.archiveId??''],!entry.hidden);
+    const visible = matchingEntries.slice(startIndex, endIndex);
+    const visibleSet = new Set(visible);
+    for (const entry of archiveEntries) {
+      const show = visibleSet.has(entry);
+      if (entry.hidden === show) entry.hidden = !show;
+      if (show || entry.dataset.cardExpanded) showArchiveCard(entry, cardData[entry.dataset.archiveId ?? ''], show);
+    }
+    for (const album of albumCards.values()) album.hidden = !visibleSet.has(album);
+    archiveList?.append(...visible);
     if (!pagination || !pageSummary || !previousPageButton || !nextPageButton || !pageNumbers) {
       return { startIndex, endIndex, totalPages };
     }
@@ -702,16 +714,28 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     pageSummary.textContent = ct("第 {0} 页，共 {1} 页", {0: (currentPage), 1: (totalPages)});
     previousPageButton.disabled = currentPage <= 1;
     nextPageButton.disabled = currentPage >= totalPages;
-    pageNumbers.replaceChildren(...Array.from({ length: totalPages }, (_, index) => {
-      const page = index + 1;
+    // 保留首尾和当前页附近的页码，让手机上的前后翻页始终相邻。
+    const numbers = [];
+    const middle = Math.max(3, Math.min(currentPage, totalPages - 2));
+    for (let page = 1; page <= totalPages; page++) {
+      if (totalPages > 5 && page !== 1 && page !== totalPages && Math.abs(page - middle) > 1) {
+        if (page === 2 || page === middle + 2) {
+          const gap = document.createElement('span');
+          gap.textContent = '…';
+          gap.setAttribute('aria-hidden', 'true');
+          numbers.push(gap);
+        }
+        continue;
+      }
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.archivePage = String(page);
       button.textContent = String(page);
       button.setAttribute('aria-label', ct("前往第 {0} 页", {0: (page)}));
       if (page === currentPage) button.setAttribute('aria-current', 'page');
-      return button;
-    }));
+      numbers.push(button);
+    }
+    pageNumbers.replaceChildren(...numbers);
     return { startIndex, endIndex, totalPages };
   };
 
@@ -733,17 +757,20 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     if (archiveActions) archiveActions.hidden = !hasActiveFilters;
     renderActiveFilterChips();
     const awaitingSearch = terms.length > 0 && searchState !== 'ready';
+    if (sortSelect.value === 'likes' && (likesState === 'idle' || likesState === 'error')) void ensureLikeCounts();
+    const awaitingLikes = sortSelect.value === 'likes' && likesState === 'loading';
     if (archiveList) {
-      archiveList.hidden = awaitingSearch;
-      archiveList.setAttribute('aria-busy', String(awaitingSearch && searchState === 'loading'));
+      archiveList.hidden = awaitingSearch || awaitingLikes;
+      archiveList.setAttribute('aria-busy', String(awaitingLikes || (awaitingSearch && searchState === 'loading')));
     }
     if (retrySearchButton) retrySearchButton.hidden = !awaitingSearch || searchState !== 'error';
-    if (awaitingSearch) {
+    if (awaitingSearch || awaitingLikes) {
       // 未完成搜索不能当作零命中；保留关键词、其他筛选和页码，直到完整索引可用。
       filterControls.showCounts('archive-decade', null);
       filterControls.showCounts('archive-place', null);
       if (filterResults) filterResults.hidden = true;
-      resultsSummary.textContent = searchState === 'error'
+      resultsSummary.textContent = !awaitingSearch ? resultsSummary.dataset.loadingLikes ?? ''
+        : searchState === 'error'
         ? ct('全文搜索暂时无法加载，关键词已保留。请重试，或清除关键词后继续浏览。')
         : ct('正在加载全文搜索，关键词已保留。可以清除关键词后继续浏览。');
       if (emptyState) emptyState.hidden = true;
@@ -787,7 +814,6 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
         }
       }
       if (isMatch && terms.length > 0 && keywordMatch) scoreMap.set(entry, keywordMatch);
-      entry.hidden = !isMatch;
       return isMatch;
     });
     // 按真实档案筛选、排序后才收拢，不能拿甲的年代和乙的地点拼成一次命中。
@@ -799,8 +825,6 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     const displayGroups = groupArchiveMatches(matchingEntries.map((entry) => ({
       id: entry.dataset.archiveId!, albumKey: entry.dataset.archiveAlbumKey,
     })), viewMode);
-    archiveEntries.forEach((entry) => { entry.hidden = true; });
-    albumCards.forEach((entry) => { entry.hidden = true; });
     const displayEntries: HTMLElement[] = [];
     if (filterResults) {
       const label = filterResults.querySelector('span');
@@ -837,6 +861,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
       const matchedItems = entry.querySelector<HTMLElement>('[data-album-matched-items]');
       if (matchedItems) {
         matchedItems.hidden = !hasActiveFilters;
+        if (!hasActiveFilters) continue;
         matchedItems.replaceChildren(...group.memberIds.slice(0, 3).flatMap((id: string) => {
           const member = entriesById.get(id);
           const memberLink = member?.querySelector<HTMLAnchorElement>('[data-archive-entry]');
@@ -852,7 +877,6 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
         }));
       }
     }
-    archiveList?.append(...displayEntries);
     renderPagination(displayEntries);
     renderSearchHighlights(terms);
     renderMatchReasons(scoreMap, terms.length > 0);
@@ -895,6 +919,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
 
   const applyFilterChange = () => {
     restorationToken += 1;
+    if (likesError) likesError.hidden = true;
     currentPage = 1;
     updateArchiveResults();
     updateFiltersInAddress();
@@ -902,9 +927,23 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   };
 
   searchInput?.addEventListener('focus', () => { void ensureSearchIndex(); });
-  searchInput?.addEventListener('input', () => {
+  searchInput?.addEventListener('input', event => {
+    if ((event as InputEvent).isComposing) return;
     if (searchTermsFrom(searchInput.value).length) void ensureSearchIndex();
     applyFilterChange();
+  });
+  searchInput?.addEventListener('compositionend', () => {
+    if (searchTermsFrom(searchInput.value).length) void ensureSearchIndex();
+    applyFilterChange();
+  });
+  const goToResults = () => {
+    resultsSummary?.focus({ preventScroll: true });
+    resultsSummary?.scrollIntoView({ block: 'start' });
+  };
+  searchInput?.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    goToResults();
   });
   retrySearchButton?.addEventListener('click', () => { void ensureSearchIndex(); });
   for (const link of viewModeLinks) link.addEventListener('click', (event) => {
@@ -914,10 +953,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     applyFilterChange();
   });
   categorySelect?.addEventListener('change', applyFilterChange);
-  filterResults?.addEventListener('click', () => {
-    resultsSummary?.focus({ preventScroll: true });
-    resultsSummary?.scrollIntoView({ block: 'start' });
-  });
+  filterResults?.addEventListener('click', goToResults);
   sortSelect?.addEventListener('change', () => {
     userChosenSort = true;
     applyFilterChange();
@@ -941,6 +977,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     decadeSelect.value = '';
     placeSelect.value = '';
     tagSelect.value = '';
+    filterControls.clearSearches();
     currentPage = 1;
     if (moreFilters) moreFilters.open = false;
     updateArchiveResults();
@@ -983,7 +1020,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     updateArchiveResults();
     updateFiltersInAddress();
     saveBrowseState();
-    resultsSummary?.scrollIntoView({ behavior: 'auto', block: 'start' });
+    goToResults();
   };
   previousPageButton?.addEventListener('click', () => changePage(currentPage - 1));
   nextPageButton?.addEventListener('click', () => changePage(currentPage + 1));
@@ -993,6 +1030,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   });
 
   const readFiltersFromAddress = () => {
+    filterControls.clearSearches();
     const addressParameters = new URLSearchParams(window.location.search);
     const requestedKeyword = addressParameters.get('q');
     const requestedCategory = addressParameters.get('category');
@@ -1050,7 +1088,6 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   if (searchInput && searchTermsFrom(searchInput.value).length) void ensureSearchIndex();
   updateArchiveResults();
   updateFiltersInAddress();
-  syncLikesSortOption();
 
   archiveList?.addEventListener('click', (event) => {
     const entryLink = (event.target as HTMLElement).closest<HTMLAnchorElement>('[data-archive-entry], [data-album-entry]');
@@ -1062,6 +1099,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
 
   function restoreBrowsePosition() {
     if (searchInput && searchTermsFrom(searchInput.value).length && searchState !== 'ready') return;
+    if (sortSelect?.value === 'likes' && likesState === 'loading') return;
     const storedState = readBrowseState();
     if (storedState?.restorePending !== true || !Number.isFinite(storedState.scrollY)) return;
     const token = ++restorationToken;
@@ -1108,7 +1146,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
 <style>
   .archive-list[hidden],
   #archive-search-retry[hidden] { display: none; }
-  .archive-entry--compact {padding:1rem;min-height:4rem;overflow-wrap:anywhere;}
+  .archive-entry--compact { padding: 1rem; min-height: 4rem; overflow-wrap: anywhere; font-family: var(--site-ui-font); }
   .archive-view-modes {
     display: flex;
     flex-wrap: wrap;
@@ -1128,8 +1166,8 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     border-bottom-color: var(--site-accent);
     font-weight: 600;
   }
-  .album-matched-items { padding:0.85rem 1.2rem 0.85rem 2.2rem; margin:0; border:1px solid var(--site-border-soft); border-top:0; font:0.78rem/1.8 var(--site-ui-font); }
-  .album-matched-items :global(a) { color:var(--site-accent); }
+  .album-matched-items { padding: .4rem 1rem .6rem; margin: 0; border-top: 1px solid var(--site-border-soft); list-style: none; font: .875rem/1.6 var(--site-ui-font); }
+  .album-matched-items :global(a) { display: flex; align-items: center; min-height: 44px; padding-block: .35rem; color: var(--site-accent); overflow-wrap: anywhere; }
   .archive-page {
     padding-top: 28px;
   }
@@ -1157,7 +1195,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   .archive-search-field svg { flex-shrink: 0; }
   .archive-search-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #archive-search { width: 100%; min-width: 0; min-height: 64px; padding: 10px 0; border: 0; border-radius: 0; background: transparent; color: var(--site-ink); font: 1.5rem/1.5 var(--site-ui-font); }
-  #archive-search::placeholder { color: #7d766a; opacity: 1; }
+  #archive-search::placeholder { color: var(--site-muted); opacity: 1; }
   .archive-search-field:focus-within { border-bottom-color: var(--site-accent); box-shadow: 0 1px var(--site-accent); }
   #archive-search:focus-visible { outline: none; }
   .archive-browse-bar { display: flex; align-items: start; justify-content: space-between; gap: 12px 24px; margin-top: 18px; border-top: 1px solid var(--site-border-soft); }
@@ -1462,13 +1500,12 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     margin: 0.4rem 0 0;
     overflow: hidden;
     color: var(--site-muted);
-    font-size: 0.82rem;
-    line-height: 1.65;
+    font: .875rem/1.65 var(--site-ui-font);
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
 
-  [data-search-highlight] mark {
+  [data-search-highlight] :global(mark) {
     padding: 0 0.08em;
     color: inherit;
     background: #e5c7b6;
@@ -1571,15 +1608,14 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   }
 
   .archive-pagination :global(button) {
-    min-width: 2.15rem;
-    min-height: 2.15rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
     padding: 0.35rem 0.55rem;
     color: #5d584f;
     background: transparent;
     border: 1px solid #aaa294;
     cursor: pointer;
-    font: inherit;
-    font-size: 0.72rem;
+    font: .875rem/1.4 var(--site-ui-font);
   }
 
   .archive-pagination :global(button[aria-current='page']) {
@@ -1672,7 +1708,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
 
     .archive-description {
       margin-top: 0.3rem;
-      font-size: 0.76rem;
+      font-size: 0.8125rem;
       line-height: 1.55;
       -webkit-line-clamp: 1;
     }
@@ -1680,10 +1716,6 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     .archive-facts {
       gap: 0.25rem 0.7rem;
       margin-top: 0.4rem;
-    }
-
-    .archive-facts div:last-child {
-      display: none;
     }
 
     .archive-facts dt {
@@ -1707,6 +1739,13 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
 
     .archive-pagination > div {
       justify-content: space-between;
+    }
+    #archive-page-numbers {
+      order: 1;
+      flex-basis: 100%;
+      justify-content: center;
+      gap: .2rem;
+      color: var(--site-muted);
     }
   }
 </style>

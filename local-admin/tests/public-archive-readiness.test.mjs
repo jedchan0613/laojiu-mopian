@@ -21,7 +21,7 @@ const withoutImports = (source) => source.replace(/^[ \t]*import[\s\S]*?;[ \t]*(
 const page = await readFile(new URL('site/src/pages/archive/index.astro', root), 'utf8');
 const pageScript = page.match(/<script>\s*([\s\S]*?)<\/script>/)?.[1];
 assert.ok(pageScript, '读取目录页实际执行的客户端脚本');
-const sources = await Promise.all(['archive-search.ts', 'archive-card.ts', 'archive-filter-controls.ts'].map((name) => readFile(new URL('site/src/scripts/' + name, root), 'utf8')));
+const sources = await Promise.all(['archive-search.ts', 'archive-card.ts', 'archive-filter-controls.ts', 'archive-likes.ts'].map((name) => readFile(new URL('site/src/scripts/' + name, root), 'utf8')));
 // 执行目录页、八字段计分、文字筛选控件和当前页卡片的真实源码；仅用合成公开数据与可控网络。
 const script = new Script(stripTypeScriptTypes([...sources, pageScript].map(withoutImports).join('\n')), { filename: 'archive-client.ts' });
 const loadingKey = '正在加载全文搜索，关键词已保留。可以清除关键词后继续浏览。';
@@ -132,7 +132,7 @@ function fixture({ locale = 'zh-CN', query = '', restore = false, storedState, h
   const ids = [
     'archive-clear', 'archive-actions', 'archive-more-filters', 'archive-more-summary', 'archive-filter-chips',
     'archive-empty-state', 'archive-empty-title', 'archive-empty-description', 'archive-empty-clear', 'archive-empty-query', 'archive-empty-letters',
-    'archive-search-assist', 'archive-search-suggestions', 'archive-results-summary', 'archive-search-retry',
+    'archive-search-assist', 'archive-search-suggestions', 'archive-results-summary', 'archive-search-retry', 'archive-likes-error',
     'archive-pagination', 'archive-page-summary', 'archive-page-previous', 'archive-page-next', 'archive-page-numbers',
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, id === 'archive-more-filters' ? browsePaths : make(id)]));
@@ -174,6 +174,7 @@ function fixture({ locale = 'zh-CN', query = '', restore = false, storedState, h
     createElement: (tagName) => new Element(tagName),
     createTextNode: (text) => { const node = new Element('#text'); node.textContent = text; return node; },
     addEventListener: (...args) => body.addEventListener(...args),
+    dispatchEvent: event => body.dispatch(event.type, { detail: event.detail }),
   });
   if (restore) storage.set('ljm-archive-browse-state', JSON.stringify({ href: location.pathname + location.search, scrollY: 742, restorePending: true }));
   if (storedState !== undefined) storage.set('ljm-archive-browse-state', typeof storedState === 'string' ? storedState : JSON.stringify(storedState));
@@ -188,7 +189,7 @@ function fixture({ locale = 'zh-CN', query = '', restore = false, storedState, h
     for (const listener of windowListeners.get(type) ?? []) listener({ type, ...properties });
   };
   const context = {
-    document, URL, URLSearchParams, AbortSignal, groupArchiveMatches, normalizeArchivePlace, HTMLElement: Element,
+    document, URL, URLSearchParams, AbortSignal, CustomEvent, groupArchiveMatches, normalizeArchivePlace, HTMLElement: Element,
     ct: (key, values) => translate(key, locale, values), clientLocale: () => locale,
     clientPath: (path) => prefix + path,
     window: {
@@ -219,6 +220,66 @@ function fixture({ locale = 'zh-CN', query = '', restore = false, storedState, h
     visibleGroups: () => list.children.filter((entry) => !entry.hidden),
   };
 }
+
+test('目录在选择点赞排序后才读取各批计数，全部就绪后只排列一次', async () => {
+  const f = fixture({ query: '?view=items' });
+  f.dispatchWindow('load');
+  assert.equal(f.requests.length, 0);
+  f.sort.value = 'likes';
+  f.sort.dispatch('change');
+  let rearrangements = 0;
+  const append = f.list.append.bind(f.list);
+  f.list.append = (...entries) => { rearrangements++; append(...entries); };
+  for (let index = 0; index < 9; index++) {
+    assert.equal(f.list.hidden, true);
+    assert.equal(f.requests.length, index + 1);
+    const request = f.requests[index];
+    const ids = new URL(request.url, f.location).searchParams.get('items').split(',');
+    assert.ok(ids.length <= 20);
+    const items = Object.fromEntries(ids.map(id => [id, { liked: false, count: Number(id.slice(-3)) }]));
+    await f.succeed(request, { items });
+  }
+  assert.equal(f.list.hidden, false);
+  assert.equal(rearrangements, 1);
+  assert.equal(f.visibleGroups()[0].dataset.archiveId, 'TEST-178');
+  f.elements['archive-page-next'].dispatch('click');
+  assert.equal(f.requests.length, 9);
+  assert.equal(f.visibleGroups()[0].dataset.archiveId, 'TEST-166');
+});
+
+test('点赞排序服务失败时保留筛选，可再试或在慢网下切换到其他排序', async () => {
+  const f = fixture({ query: '?sort=likes&category=photos&view=items' });
+  f.requests[0].reject(new Error('offline'));
+  await flush();
+  assert.equal(f.sort.value, 'recent');
+  assert.equal(f.elements['archive-likes-error'].hidden, false);
+  assert.equal(f.location.searchParams.get('category'), 'photos');
+  assert.equal(f.list.hidden, false);
+  f.sort.value = 'likes';
+  f.sort.dispatch('change');
+  assert.equal(f.requests.length, 2);
+  f.sort.value = 'date-asc';
+  f.sort.dispatch('change');
+  f.requests[1].reject(new Error('offline'));
+  await flush();
+  assert.equal(f.sort.value, 'date-asc');
+  assert.equal(f.list.hidden, false);
+  assert.equal(f.elements['archive-likes-error'].hidden, true);
+});
+
+test('长目录只展示首尾与当前附近页码，翻页和搜索确认后焦点转到结果', () => {
+  const f = fixture({ query: '?page=8' });
+  const pageNumbers = f.elements['archive-page-numbers'];
+  assert.deepEqual(pageNumbers.children.map(item => item.textContent), ['1', '…', '7', '8', '9', '…', '15']);
+  pageNumbers.dispatch('click', { target: pageNumbers.children.at(-1) });
+  assert.equal(f.location.searchParams.get('page'), '15');
+  assert.equal(f.document.activeElement, f.elements['archive-results-summary']);
+  f.search.focus();
+  f.search.dispatch('keydown', { key: 'Enter', isComposing: true });
+  assert.equal(f.document.activeElement, f.search);
+  f.search.dispatch('keydown', { key: 'Enter' });
+  assert.equal(f.document.activeElement, f.elements['archive-results-summary']);
+});
 
 test('六语言无关键词初始化不请求索引，立即分页、分组并恢复返回位置', () => {
   for (const locale of locales) {

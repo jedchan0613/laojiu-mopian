@@ -1,6 +1,49 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { createPublicationReviews } from '../publication-review.mjs';
+
+test('本次人工全选只补未操作项，撤销保留独立判断，草稿改变后清单失效', async () => {
+  const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  const controls = Array.from({ length: 13 }, (_, index) => ({
+    checked: false,
+    dataset: { privacyIndex: String(index) },
+    matches: selector => selector === '[data-privacy-index]',
+  }));
+  const review = {
+    itemId: 'sample', revision: 'draft1', reviewId: 'test', expiresAt: Date.now() + 60000,
+    checked: controls.map(() => null), bulk: new Set(),
+  };
+  const state = { current: { core: { item_id: 'sample' } }, publicationReview: review };
+  const surface = { querySelectorAll: () => controls, querySelector: () => ({}) };
+  const code = source.slice(source.indexOf('const currentPrivacyReview ='), source.indexOf('const renderPrivacy ='));
+  const { change, progress } = runInNewContext(code + '\n({ change: changePrivacySelection, progress: privacyProgress })', {
+    state, elements: { editorSurface: surface }, privacyChecks: controls, expectedRecordRevision: () => 'draft1',
+    updateTabCompletionBadges() {}, updateTaskSummary() {}, renderEditor() {}, showToast() {},
+  });
+  const all = { matches: () => false };
+  const undo = { matches: selector => selector === '[data-privacy-undo]' };
+  assert.equal(progress().count, 0);
+  change(all);
+  assert.equal(progress().count, 13);
+  controls[1].checked = false;
+  change(controls[1]);
+  change(undo);
+  assert.equal(progress().count, 0);
+  controls[0].checked = true;
+  change(controls[0]);
+  change(all);
+  assert.equal(progress().count, 12);
+  assert.equal(controls[1].checked, false);
+  change(undo);
+  assert.equal(progress().count, 1);
+  assert.equal(controls[0].checked, true);
+  state.dirty = true;
+  change(all);
+  assert.equal(state.publicationReview, null);
+  assert.equal(progress().count, 0);
+});
 
 const fixture = () => {
   const state = { revision: 'a'.repeat(64), draft: { record: {} } };

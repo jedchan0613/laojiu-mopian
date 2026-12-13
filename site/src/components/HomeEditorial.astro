@@ -1,4 +1,6 @@
 ---
+import SiteIcon from './SiteIcon.astro';
+import type { ArchiveCategorySlug } from '../data/archive-categories';
 import type { Locale } from '../i18n/ui';
 import { t, localizePath } from '../i18n/ui';
 import type { AlbumBrowseView } from '../data/album-browse';
@@ -11,7 +13,7 @@ interface Props {
   locale: Locale;
   albums: AlbumBrowseView[];
   records: RecordView[];
-  categories: { slug: string; label: string; count: number }[];
+  categories: { slug: ArchiveCategorySlug; label: string; count: number }[];
 }
 const { locale, albums, records, categories } = Astro.props;
 const copy = homepageEditorialCopy[locale];
@@ -41,6 +43,18 @@ const phoneTopic = remainingAlbums.find(album => album.memberIds.includes('LJM-2
 const selections = [...new Map([familyAlbum, phoneTopic, ...remainingAlbums]
   .filter((album): album is AlbumBrowseView => Boolean(album))
   .map(album => [album.href, album])).values()].slice(0, 3);
+// 首页只摘读第一句，完整说明与出处留在相册内。用语言分句保留标点和缩写。
+const sentences = new Intl.Segmenter(locale, { granularity: 'sentence' });
+const introduction = (description: string) => {
+  const paragraph = description.split('\n')[0].trim();
+  return sentences.segment(paragraph).containing(0)?.segment.trim() ?? paragraph;
+};
+const selectionCount = (album: AlbumBrowseView) => {
+  if (album.isLetterCollection) return t('共 {0} 封', locale, { 0: album.letterCount });
+  if (album.photoCount) return t('{0} 件照片档案 · {1} 幅附图', locale, { 0: album.photoCount, 1: album.imageCount });
+  if (album.albumImageCount) return t('{0} 幅整册影像', locale, { 0: album.albumImageCount });
+  return copy.count.replace('{0}', String(album.recordCount));
+};
 const activeCategories = categories.filter(category => category.count > 0);
 const pendingCategories = categories.filter(category => category.count === 0);
 ---
@@ -75,8 +89,9 @@ const pendingCategories = categories.filter(category => category.count === 0);
         const image = getResponsiveImage(album.coverPath!);
         const dates = [...new Set(records.filter(record => album.memberIds.includes(record.id))
           .map(record => record.dateDisplay.trim()).filter(Boolean))];
-        const dateLabel = album.dateSummary.unknownPhotoCount > 0 || dates.length === 0
-          ? t('年代待考', locale)
+        const { range, uncertainPhotoCount } = album.dateSummary;
+        const dateLabel = range
+          ? t(uncertainPhotoCount ? '照片年代线索：{0}（含推测）' : '已知照片年代：{0}', locale, { 0: range })
           : dates.length === 1 ? dates[0] : copy.datesVary;
         return <li>
           <a class="selection-card" href={localizePath(album.href, locale)} data-home-album-card={album.href}>
@@ -84,8 +99,8 @@ const pendingCategories = categories.filter(category => category.count === 0);
             <div class="selection-copy">
               <small class="selection-meta"><span>{album.isCorrespondence ? t('通信专题', locale) : t('相册', locale)}</span><span>{dateLabel}</span></small>
               <h3>{album.title}</h3>
-              <p class="selection-description">{album.description.split(/\n/)[0]}</p>
-              <div class="selection-bottom"><span>{copy.count.replace('{0}', String(album.recordCount))}</span><span class="selection-action">{album.isCorrespondence ? copy.enterTopic : copy.enterAlbum}</span></div>
+              <p class="selection-description">{introduction(album.description)}</p>
+              <div class="selection-bottom"><span>{selectionCount(album)}</span><span class="selection-action">{album.isCorrespondence ? copy.enterTopic : copy.enterAlbum}</span></div>
             </div>
           </a>
         </li>;
@@ -96,7 +111,7 @@ const pendingCategories = categories.filter(category => category.count === 0);
   <nav class="collection" data-home-category-nav aria-labelledby="home-collection-heading">
     <header class="section-heading"><div><h2 id="home-collection-heading">{copy.collection}</h2><p>{copy.collectionIntro}</p></div><button class="random-record-link editorial-link" type="button" data-random-record-button>{copy.random}</button></header>
     <ul class="category-grid">
-      {activeCategories.map(category => <li><a href={localizePath(`/archive/?category=${category.slug}`, locale)} data-home-category={category.slug}><strong>{t(category.label, locale)}</strong><span>{copy.count.replace('{0}', String(category.count))}</span></a></li>)}
+      {activeCategories.map(category => <li><a href={localizePath(`/archive/?category=${category.slug}`, locale)} data-home-category={category.slug}><strong><SiteIcon name={category.slug === 'other' ? 'objects' : category.slug} />{t(category.label, locale)}</strong><span>{copy.count.replace('{0}', String(category.count))}</span></a></li>)}
     </ul>
     {pendingCategories.length > 0 && <p class="pending-categories">{copy.pending} · {pendingCategories.map(category => t(category.label, locale)).join(' · ')}</p>}
   </nav>
@@ -268,6 +283,9 @@ const pendingCategories = categories.filter(category => category.count === 0);
     font: 0.9375rem/1.8 var(--site-ui-font);
   }
   .section-heading>.editorial-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     flex: none;
   }
   .selection-grid {
@@ -318,6 +336,7 @@ const pendingCategories = categories.filter(category => category.count === 0);
   }
   .selection-meta {
     display: flex;
+    overflow-wrap: anywhere;
     flex-wrap: wrap;
     gap: 6px 15px;
   }
@@ -330,15 +349,12 @@ const pendingCategories = categories.filter(category => category.count === 0);
     overflow-wrap: anywhere;
   }
   .selection-description {
+    font-family: var(--site-ui-font);
     margin: 0 0 23px;
     color: var(--editorial-muted);
-    font-size: 1rem;
-    line-height: 1.9;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    font-size: .9375rem;
+    line-height: 1.85;
+    overflow-wrap: anywhere;
   }
   .selection-bottom {
     display: flex;
@@ -384,8 +400,17 @@ const pendingCategories = categories.filter(category => category.count === 0);
     padding: 12px 0;
   }
   .category-grid strong {
+    display: inline-flex;
+    align-items: center;
+    gap: .65rem;
     font-weight: 500;
     overflow-wrap: anywhere;
+  }
+  .category-grid :global(.site-icon) {
+    width: 1.35rem;
+    height: 1.35rem;
+    color: var(--site-accent);
+    stroke-linejoin: round;
   }
   .category-grid span {
     flex: none;
@@ -493,15 +518,14 @@ const pendingCategories = categories.filter(category => category.count === 0);
       font-size: .875rem;
     }
     .section-heading>.editorial-link {
-      font-size: .8125rem;
-      margin-top: 5px;
+      font-size: .875rem;
     }
     .selection-grid {
       grid-template-columns: minmax(0,1fr);
       gap: 36px;
     }
     .selection-card figure {
-      height: 300px;
+      height: clamp(210px, 65vw, 300px);
       margin-bottom: 18px;
     }
     h3 {
@@ -523,6 +547,7 @@ const pendingCategories = categories.filter(category => category.count === 0);
       width: 100%;
     }
     .category-grid span {
+      padding-left: 2rem;
       font-size: .8125rem;
     }
   }
@@ -534,9 +559,6 @@ const pendingCategories = categories.filter(category => category.count === 0);
     .feature-find { flex-shrink: 0; }
     h1 {
       font-size: 1.875rem;
-    }
-    .selection-card figure {
-      height: 265px;
     }
     .section-heading {
       flex-wrap: wrap;

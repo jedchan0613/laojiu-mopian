@@ -98,6 +98,7 @@ const breadcrumbStructuredData = {
 ---
 
 <BaseLayout
+  archiveStyle="editorial"
   title={t("{0}｜老旧默片", locale, { 0: albumTitle })}
   description={albumSummary}
   image={albumCover?.src ?? galleryEntries.find((entry) => entry.cover)?.cover?.src}
@@ -172,12 +173,12 @@ const breadcrumbStructuredData = {
           : t("已标注位置的照片按原始页序排列。", locale)}</p>
       </div>
       {!isCorrespondence && !hasWholeAlbumImages && <p class="album-order-note">{t("未标注或无法确定页序的照片列在后面；数量仅包含已公开照片。", locale)}</p>}
-      <ol class="album-photo-grid">
+      <ol class:list={['album-photo-grid', { 'correspondence-list': isCorrespondence }]}>
         {albumPageEntries.map((entry, index) => (
           <li data-album-page-owner={entry.view.id} data-album-page-index={entry.imageIndex}>
             <a class="album-photo-card" href={`${localizePath(`/archive/${entry.view.id}/`, locale)}#image-${entry.imageIndex}`} aria-label={t("查看第 {0} 幅整册影像：{1}", locale, { 0: index + 1, 1: entry.description })}>
               <figure>
-                <img src={entry.image.src} srcset={entry.image.srcset} sizes="(max-width: 600px) 44vw, (max-width: 900px) 45vw, 350px" alt={entry.description} width={entry.image.width} height={entry.image.height} loading="lazy" decoding="async" />
+                <img src={entry.image.src} srcset={entry.image.srcset} sizes="(max-width: 360px) 88vw, (max-width: 900px) 45vw, 400px" alt={entry.description} width={entry.image.width} height={entry.image.height} loading="lazy" decoding="async" />
               </figure>
               <div class="album-photo-copy">
                 <small>{t("第 {0} 幅", locale, { 0: index + 1 })}</small>
@@ -194,7 +195,7 @@ const breadcrumbStructuredData = {
                 <img
                   src={entry.cover.src}
                   srcset={entry.cover.srcset}
-                  sizes="(max-width: 600px) 44vw, (max-width: 900px) 45vw, 350px"
+                  sizes={isCorrespondence ? '(max-width: 760px) 84px, 110px' : '(max-width: 360px) 88vw, (max-width: 900px) 45vw, 400px'}
                   alt={entry.view.imageDescriptions[0]}
                   width={entry.cover.width}
                   height={entry.cover.height}
@@ -206,7 +207,7 @@ const breadcrumbStructuredData = {
             <div class="album-photo-copy">
               <small>{isCorrespondence ? entry.view.dateDisplay : entry.item.core.original_position?.trim() || t("页序未标注", locale)}</small>
               <strong>{entry.view.title}</strong>
-              <span>{entry.view.typeLabel} · {entry.view.dateDisplay} · {t("{0} 幅附图", locale, { 0: entry.view.images.length })}</span>
+              <span>{entry.view.typeLabel}{!isCorrespondence && ` · ${entry.view.dateDisplay}`} · {t("{0} 幅附图", locale, { 0: entry.view.images.length })}</span>
             </div>
           </a></li>
         ))}
@@ -233,18 +234,18 @@ const breadcrumbStructuredData = {
 
 <style>
   .album-page { display:grid; gap:2.5rem; min-width:0; padding:1.5rem 0 3rem; }
-  .record-top { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; font:0.78rem/1.6 var(--site-ui-font); color:var(--site-muted); }
+  .record-top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.25rem 1rem; font:.875rem/1.6 var(--site-ui-font); color:var(--site-muted); }
   .record-breadcrumb { display:flex; flex-wrap:wrap; align-items:baseline; gap:0.45rem; min-width:0; }
   .breadcrumb-current { overflow-wrap:anywhere; }
-  .back-link { flex-shrink:0; }
+  .back-link, .breadcrumb-link, .album-actions a { display:inline-flex; align-items:center; min-height:44px; }
   .album-heading { display:grid; gap:1.25rem; border-bottom:1px solid var(--site-border-soft); padding-bottom:2rem; }
   .album-heading.has-cover { grid-template-columns:minmax(0,1fr) minmax(0,0.7fr); gap:2.5rem; align-items:center; }
   .album-intro { min-width:0; display:grid; gap:1rem; }
   .section-mark { color:var(--site-accent); font:0.75rem/1.5 var(--site-ui-font); letter-spacing:0.14em; margin:0; }
-  .album-heading h1 { margin:0; font-size:clamp(1.7rem,4vw,2.55rem); line-height:1.35; overflow-wrap:anywhere; }
+  .album-heading h1 { margin:0; font-weight:500; font-size:clamp(1.85rem,3.5vw,3.1rem); line-height:1.35; text-wrap:balance; overflow-wrap:anywhere; }
   .album-meta { display:flex; flex-wrap:wrap; gap:0.4rem 1rem; margin:0; font:0.8rem/1.7 var(--site-ui-font); color:var(--site-muted); }
   .album-lead { margin:0; line-height:1.9; max-width:40rem; white-space:pre-line; overflow-wrap:anywhere; }
-  .album-actions { display:flex; flex-wrap:wrap; gap:0.75rem 1.5rem; font:0.8rem/1.7 var(--site-ui-font); }
+  .album-actions { display:flex; flex-wrap:wrap; gap:.25rem 1.5rem; font:.9375rem/1.7 var(--site-ui-font); }
   .album-cover { margin:0; min-width:0; padding:0.8rem; border:1px solid var(--site-border-soft); background:var(--site-paper); }
   .album-cover img { display:block; width:100%; height:auto; max-height:24rem; object-fit:contain; }
   .album-cover figcaption { margin-top:0.65rem; color:var(--site-muted); font:0.72rem/1.6 var(--site-ui-font); }
@@ -254,7 +255,7 @@ const breadcrumbStructuredData = {
   .album-section-heading p, .album-order-note { margin:0; color:var(--site-muted); font:0.78rem/1.7 var(--site-ui-font); }
   .album-photo-grid { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.8rem 1.4rem; }
   .album-photo-grid li { min-width:0; }
-  .album-photo-card { display:grid; gap:0.8rem; height:100%; color:inherit; text-decoration:none; min-width:0; }
+  .album-photo-card { display:grid; align-content:start; gap:0.8rem; height:100%; color:inherit; text-decoration:none; min-width:0; }
   .album-photo-card:hover strong { color:var(--site-accent); }
   .album-photo-card:focus-visible { outline:2px solid var(--site-focus-outline); outline-offset:5px; }
   .album-photo-card figure { margin:0; min-width:0; aspect-ratio:4/3; padding:0.6rem; display:grid; place-items:center; overflow:hidden; border:1px solid var(--site-border-soft); background:var(--site-paper); }
@@ -267,4 +268,27 @@ const breadcrumbStructuredData = {
   @media(max-width:900px) { .album-photo-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .album-heading.has-cover { gap:1.5rem; } }
   @media(max-width:600px) { .album-page { gap:1.8rem; padding-top:0.8rem; } .record-top { align-items:flex-start; flex-direction:column; gap:0.7rem; } .album-heading.has-cover { grid-template-columns:minmax(0,1fr); } .album-cover { max-width:28rem; width:100%; box-sizing:border-box; } .album-photo-grid { gap:1.4rem 0.8rem; } .album-photo-card figure { padding:0.35rem; } .album-photo-copy strong { font-size:0.9rem; } }
   @media(max-width:360px) { .album-photo-grid { grid-template-columns:minmax(0,1fr); } }
+  .correspondence-list { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 2rem; }
+  .correspondence-list li { border-top:1px solid var(--site-border-soft); }
+  .correspondence-list .album-photo-card {
+    grid-template-columns:110px minmax(0, 1fr);
+    gap:1.2rem;
+    align-items:center;
+    padding-block:1.25rem;
+  }
+  .correspondence-list figure { aspect-ratio:1; border:0; padding:.25rem; background:var(--site-mat-deep); }
+  .correspondence-list .album-photo-copy { align-self:center; }
+  .correspondence-list small { color:var(--site-accent); font-size:.8125rem; font-variant-numeric:tabular-nums; }
+  .correspondence-list strong { font-weight:500; font-size:1.125rem; line-height:1.55; }
+  @media(max-width:760px) {
+    .album-page { gap:1.25rem; }
+    .record-top { flex-direction:row; align-items:center; gap:0 .5rem; }
+    .breadcrumb-current, .breadcrumb-sep:has(+ .breadcrumb-current) { display:none; }
+    .album-heading { padding-block-end:1.25rem; }
+    .album-intro { gap:.65rem; }
+    .album-photos { gap:.75rem; }
+    .correspondence-list { grid-template-columns:minmax(0, 1fr); }
+    .correspondence-list .album-photo-card { grid-template-columns:84px minmax(0, 1fr); gap:.9rem; padding-block:1rem; }
+    .correspondence-list strong { font-size:1.0625rem; }
+  }
 </style>
