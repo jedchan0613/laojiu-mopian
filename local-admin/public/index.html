@@ -6,7 +6,7 @@
 		<meta name="color-scheme" content="light" />
 		<meta name="robots" content="noindex, nofollow" />
 		<title>档案管理｜老旧默片</title>
-		<link rel="stylesheet" href="./styles.css?v=20261213-review" />
+		<link rel="stylesheet" href="./styles.css?v=20261213-entry" />
 	</head>
 	<body class="admin-v2">
 		<a class="skip-link" href="#main-editor">跳到档案编辑区</a>
@@ -202,7 +202,7 @@
 					<div class="header-actions" id="header-actions">
 						<a class="quiet-button" id="preview-link" href="/">查看网站首页</a>
 						<button class="quiet-button" id="save-draft-button" type="button">保存草稿</button>
-						<button class="publish-button" id="publish-button" type="button">检查并发布</button>
+						<button class="publish-button" id="publish-button" type="button" hidden>检查并发布</button>
 						<details class="record-more-actions" id="record-more-actions" hidden>
 							<summary id="record-more-actions-label">更多操作</summary>
 							<div class="record-more-actions-panel">
@@ -256,7 +256,7 @@
 					</div>
 					<div class="record-action-dock-buttons">
 						<button class="quiet-button" id="dock-save-draft-button" type="button">保存草稿</button>
-						<button class="quiet-button mobile-only" id="mobile-next-button" type="button">下一步</button>
+						<button class="publish-button" id="mobile-next-button" type="button" hidden>下一步</button>
 						<button class="publish-button" id="dock-publish-button" type="button" hidden>检查并发布</button>
 					</div>
 				</aside>
@@ -349,6 +349,6 @@
 		<datalist id="administrative-city-options"></datalist>
 		<datalist id="administrative-district-options"></datalist>
 
-		<script type="module" src="./app.js?v=20261213-review"></script>
+		<script type="module" src="./app.js?v=20261213-entry"></script>
 	</body>
 </html>

@@ -169,6 +169,86 @@ test('管理页、脚本、图片、接口及错误均no-store，应用内ETag�
 	assert.equal(denied.status, 403); assert.equal(denied.cache, 'no-store');
 });
 
+test('新建及修改草稿都校验真实入藏日期，错误日期不生成编号或覆盖草稿', { timeout: 30000 }, async t => {
+	const f = await createFixture(t, { officialCount: 0 });
+	const payload = f.newPayload('合成日历验收');
+	for (const date of ['2001-02-31', '1900-02-29', '2001-04-31', '2001-00-01', '2001-13-01',
+		'2001-01-00', '0000-01-01', '2001-1-1', ['2001-01-01']]) {
+		payload.record.core.accession_date = date;
+		const result = await f.post('/api/save-draft', payload);
+		assert.equal(result.status, 400, JSON.stringify(result.body));
+		assert.equal(result.body.issues[0].field, 'accession_date');
+		assert.match(result.body.error, /入藏日期/);
+	}
+	assert.deepEqual((await f.get('/api/bootstrap?format=split-v1')).body.drafts, []);
+	payload.record.core.accession_date = '2000-02-29';
+	const created = await f.post('/api/save-draft', payload);
+	assert.equal(created.status, 200, JSON.stringify(created.body));
+	const id = created.body.draft.record.core.item_id;
+	assert.equal(id, 'LJM-20000229-LET-001');
+	const file = path.join(f.draftDirectory, `${id}.json`);
+	const saved = await readFile(file);
+	const row = await f.record(id);
+	row.core.accession_date = '2001-02-29';
+	const update = await f.save(row);
+	assert.equal(update.status, 400);
+	assert.equal(update.body.issues[0].field, 'accession_date');
+	assert.deepEqual(await readFile(file), saved);
+});
+
+test('旧草稿的无效入藏日期阻止生成清单及发布，更正日期后保留原永久编号', { timeout: 30000 }, async t => {
+	const f = await createFixture(t);
+	const official = await f.record(), itemId = official.core.item_id;
+	const original = await readFile(path.join(f.archive, `${itemId}.json`));
+	const { draft } = (await f.save(official)).body;
+	draft.record.core.accession_date = '2001-02-31';
+	const file = path.join(f.draftDirectory, `${itemId}.json`);
+	await writeFile(file, JSON.stringify(draft));
+	const row = await f.record(itemId);
+	assert.equal(row.core.accession_date, '2001-02-31');
+	assert.ok(row._admin.issues.some(issue => issue.field === 'accession_date'));
+	const payload = { itemId, expectedRevision: row._admin.revision };
+	const review = await f.post('/api/publication-review', payload);
+	assert.equal(review.status, 200);
+	assert.equal(review.body.reviewId, undefined);
+	assert.deepEqual(review.body.issues.map(issue => issue.field), ['accession_date']);
+	const publication = await f.post('/api/publish', { ...payload, confirmations, reviewId: null });
+	assert.equal(publication.status, 400, JSON.stringify(publication.body));
+	assert.equal(publication.body.issues[0].field, 'accession_date');
+	assert.equal(await f.buildCount(), 0);
+	assert.deepEqual(await readFile(path.join(f.archive, `${itemId}.json`)), original);
+	assert.equal(await readFile(file, 'utf8'), JSON.stringify(draft));
+	row.core.accession_date = '2001-02-28';
+	const corrected = await f.save(row);
+	assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+	assert.equal(corrected.body.draft.record.core.item_id, itemId);
+	const ready = await f.post('/api/publication-review', { itemId, expectedRevision: corrected.body.revision });
+	assert.ok(ready.body.reviewId, JSON.stringify(ready.body));
+});
+
+test('旧卡片的脱敏状态缺项定位到专属资料，补齐该项后其他发布检查仍保留', { timeout: 30000 }, async t => {
+	const f = await createFixture(t, { officialCount: 0 });
+	const payload = f.newPayload('合成卡片');
+	payload.record.core.object_type = 'CRD';
+	payload.record.metadata.schema = 'card';
+	const created = await f.post('/api/save-draft', payload);
+	assert.equal(created.status, 200, JSON.stringify(created.body));
+	const itemId = created.body.draft.record.core.item_id;
+	const review = expectedRevision => f.post('/api/publication-review', { itemId, expectedRevision });
+	const first = await review(created.body.revision);
+	const issue = first.body.issues.find(entry => entry.code === 'card_redaction_status');
+	assert.equal(issue.tab, 'specific');
+	assert.equal(issue.field, 'redaction_status');
+	const row = await f.record(itemId);
+	row.metadata.dimensions.CD21 = { redaction_status: 'RD-MASK' };
+	const saved = await f.save(row);
+	assert.equal(saved.status, 200, JSON.stringify(saved.body));
+	const next = await review(saved.body.revision);
+	assert.equal(next.body.reviewId, undefined);
+	assert.ok(next.body.issues.some(entry => entry.code === 'images_empty'));
+	assert.ok(!next.body.issues.some(entry => entry.code === 'card_redaction_status'));
+});
+
 test('发布须有当前版本人工确认；缺确认、改图或旧清单均不构建且保留原公开内容', { timeout: 30000 }, async t => {
 	const f = await createFixture(t), row = await f.record(), itemId = row.core.item_id;
 	const saved = await f.save(row), expectedRevision = saved.body.revision;

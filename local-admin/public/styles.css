@@ -1018,6 +1018,11 @@ body[data-workspace="query"] .editor-surface {
 	min-width: 0;
 }
 
+.field-notes > .field-error:empty,
+.form-field.is-invalid .field-notes > .field-error:not(:empty) ~ * {
+	display: none;
+}
+
 .required-mark {
 	color: #9a3f2e;
 }
@@ -2655,7 +2660,7 @@ body[data-workspace="query"] .editor-surface {
 }
 
 .preview-viewport.is-mobile .preview-frame {
-	width: 390px;
+	width: min(390px, 100%);
 	margin: 0 auto;
 	box-shadow: 0 0 0 1px #b9b1a1, 0 1.2rem 3rem rgba(47, 44, 38, 0.16);
 }
@@ -7336,6 +7341,9 @@ body.admin-v2 .record-overview-empty p {
 body.admin-v2 .record-action-dock { width: auto; }
 .quick-date-help { color: var(--admin-muted); font-size: 0.85rem; }
 .quick-field-action { grid-column: 1 / -1; margin-top: -0.5rem; }
+.quick-date-help .text-button + .text-button { margin-inline-start: 1rem; }
+body.admin-v2 .record-action-dock-state strong { max-width: none; }
+body.admin-v2 #mobile-next-button { white-space: normal; line-height: 1.3; }
 .mobile-more-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .mobile-more-heading h2 { margin: 0; font-size: 1.1rem; }
 .mobile-more-dialog .action-dialog-card { display: grid; gap: 0.6rem; }
@@ -7426,6 +7434,9 @@ body.admin-v2 .record-action-dock { width: auto; }
 	body.admin-v2[data-mobile-editor-group="full"] .tabs .tab[data-tab="translation"],
 	body.admin-v2[data-mobile-editor-group="check"] .tabs .tab[data-tab="preview"],
 	body.admin-v2[data-mobile-editor-group="check"] .tabs .tab[data-tab="privacy"] { display: flex; flex: 1 1 auto; justify-content: center; font-size: 0.75rem; padding-inline: 0.4rem; }
+	body.admin-v2 .preview-toolbar { flex-wrap: wrap; gap: 0.5rem; }
+	body.admin-v2 .preview-viewport.is-mobile { padding-inline: 1px; }
+	body.admin-v2 .preview-viewport.is-mobile .pv-site .record-heading h1 { overflow-wrap: anywhere; }
 	body.admin-v2 .form-grid { grid-template-columns: minmax(0, 1fr); }
 	body.admin-v2 input:not([type="checkbox"]):not([type="radio"]),
 	body.admin-v2 textarea,
@@ -7483,4 +7494,20 @@ body.admin-v2 .record-action-dock { width: auto; }
 	body.admin-v2 .publication-change-table th,
 	body.admin-v2 .publication-change-table td { display: block; min-width: 0; overflow-wrap: anywhere; }
 	body.admin-v2 .publication-change-table td[data-compare-label]::before { content: attr(data-compare-label); display: block; font-weight: 650; color: var(--admin-muted); }
+}
+
+/* 批量选图。通过项按需展开，拦截原因和待保存数量始终可见。 */
+body.admin-v2 .image-preflight > div { flex-wrap: wrap; gap: 0.35rem 0.75rem; }
+body.admin-v2 .image-preflight summary { cursor: pointer; padding-block: 0.5rem; color: var(--admin-accent); font-size: 0.82rem; }
+body.admin-v2 .image-preflight li { font-size: 0.8rem; overflow-wrap: anywhere; }
+body.admin-v2 .image-preflight .is-accepted { grid-template-columns: minmax(0, 1fr); }
+body.admin-v2 .image-batch-size { display: block; margin-bottom: 0.25rem; font-size: 0.85rem; }
+body.admin-v2 .confirm-box:not(.is-required) .confirm-save-note { color: var(--admin-accent); }
+body.admin-v2 .image-caption-help { color: var(--admin-muted); font-size: 0.82rem; line-height: 1.6; margin: 0; }
+body.admin-v2 .image-actions .image-position { min-width: 0; width: auto; color: var(--admin-accent); font-size: 0.8rem; cursor: pointer; }
+@media (max-width: 768px) {
+	body.admin-v2 .image-preflight li { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+	body.admin-v2 .image-preflight summary { min-height: 44px; display: list-item; }
+	body.admin-v2 .image-actions:has(.image-position) [data-image-action="first"] { grid-column: auto; }
+	body.admin-v2 .image-actions:has(.image-position) .homepage-cover-button { grid-column: 1 / -1; }
 }

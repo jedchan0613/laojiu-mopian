@@ -19,6 +19,20 @@ const evaluate = new Function('filterApprovedMetadataIssues', [
 ].map(declaration).join('\n') + '\nreturn getCollectionCodeResult;')(filterApprovedMetadataIssues);
 const evaluateRecord = (record) => evaluate(record, rules, dictionary);
 
+test('通用与专属混合的必填组定位到对应分区的编码字段', () => {
+  for (const [type, schema, dimension, field] of [
+    ['PST', 'postcard', 'PC12', 'themes'],
+    ['DIA', 'diary_notebook', 'DN11', 'themes'],
+    ['IDC', 'credential', 'ID16', 'carrier'],
+    ['CRD', 'card', 'CD16', 'carrier'],
+  ]) {
+    const record = { core: { object_type: type, date_display: '年代未知' }, metadata: { schema, dimensions: {} }, public_view: {} };
+    const issue = evaluateRecord(record).issues.find(entry => entry.code === `collection_required_${dimension}`);
+    assert.equal(issue?.tab, 'basic', type);
+    assert.equal(issue?.field, field, type);
+  }
+});
+
 // 自动部署先测试程序，后接入服务器正式资料；测试不能读取尚不存在的
 // archive.ts，也不能要求真实藏品一直固定为6件。只使用内存中的合成样例。
 const createPostcardFixture = () => {

@@ -320,9 +320,6 @@ const syncMobileLayout = () => {
 		button.setAttribute('aria-pressed', String(group === mobileEditorGroup()));
 		button.disabled = isWithdrawn() && !['basic', 'images'].includes(button.dataset.mobileTab);
 	});
-	const next = document.querySelector('#mobile-next-button');
-	next.hidden = !editing || isWithdrawn() || ['privacy', 'translation'].includes(state.activeTab);
-	next.textContent = state.activeTab === 'preview' ? '隐私检查' : '下一步';
 };
 const rememberMobileListPosition = () => {
 	if (isMobileLayout() && state.mobileScreen === 'list') state.mobileListScroll = window.scrollY;
@@ -552,11 +549,11 @@ const getCollectionCodeResult = () => {
 		const hasDimensionValue = (dimension.fields ?? [])
 			.some((field) => hasMeaningfulValue(collectionRuleFieldValue(dimension.dimension_code, field)));
 		if (!hasDimensionValue) {
-			const issueField = normalizedFields[0] ?? { field_code: '', scope: 'metadata' };
-			const allCore = normalizedFields.length > 0 && normalizedFields.every((field) => field.scope === 'core');
+			// 一组可以同时包含通用和专属字段。优先定位真正必填的编码项，按该字段确定所在分区。
+			const issueField = dimension.code_fields?.[0] ?? normalizedFields[0] ?? { field_code: '', scope: 'metadata' };
 			issues.push({
 				code: `collection_required_${dimension.dimension_code}`,
-				tab: allCore ? 'basic' : 'specific',
+				tab: issueField.scope === 'core' ? 'basic' : 'specific',
 				field: issueField.field_code,
 				message: `${dimension.name}至少填写一项。`,
 			});
@@ -868,7 +865,10 @@ const describeSaveState = () => {
 		case 'saving': return '正在保存草稿…';
 		case 'saving-auto': return '正在自动保存…';
 		case 'saved': return `已保存到${draftLabel} · ${state.savePhaseDetail}`;
-		case 'pending-images': return '有图片待上传，请点“保存草稿”统一上传并保存';
+		case 'incomplete': return state.savePhaseDetail;
+		case 'pending-images': return state.confirmedPublicationCopies
+			? '有图片待上传，保存草稿时一起上传'
+			: '有图片待上传，请先确认发布副本';
 		case 'failed': return `尚未保存：${state.savePhaseDetail || '保存未完成'}；修改保留在本页，请核对后点“保存草稿”重试`;
 		case 'offline': return '尚未保存：网络连接中断；修改保留在本页，网络恢复后需重新核对';
 		case 'auth': return '需要重新登录，当前修改尚未保存；请在同一浏览器另开登录页，返回后先核对再保存';
@@ -890,7 +890,7 @@ const noteRecordEdit = () => {
 	state.publicationReview = null;
 	state.publicationResult = null;
 	state.lastInputAt = Date.now();
-	if (['saving', 'saving-auto', 'saved', 'failed', 'offline', 'pending-images'].includes(state.savePhase)) {
+	if (['saving', 'saving-auto', 'saved', 'failed', 'offline', 'pending-images', 'incomplete'].includes(state.savePhase)) {
 		state.savePhase = '';
 		state.savePhaseDetail = '';
 	}
@@ -1349,6 +1349,11 @@ const chooseHomepageCover = (imageId) => {
 	const selected = imageId === null ? null : state.images.find((image) => image.id === imageId);
 	if (imageId !== null && !selected) return false;
 	if (!selected && !state.images.some((image) => image.homepageCover)) return false;
+	// 用户另选或取消封面后，撤销旧图片的移除不能再带回上次的指定。
+	for (const removed of state.pendingRemovedImages) {
+		delete removed.homepageCover;
+		delete removed.homepageCoverToken;
+	}
 	for (const image of state.images) {
 		image.homepageCover = image === selected;
 		delete image.homepageCoverToken;
@@ -1902,14 +1907,13 @@ const hideRecordActionDock = () => {
 	document.body.classList.remove('has-record-action-dock');
 };
 
-const showRecordActionDock = ({ status, disabled, showPublish }) => {
+const showRecordActionDock = ({ status, disabled }) => {
 	elements.recordActionDock.hidden = false;
 	document.body.classList.add('has-record-action-dock');
 	elements.dockSaveState.textContent = status;
 	elements.dockSaveState.classList.toggle('is-dirty', state.dirty || disabled || savePhaseIsProblem());
 	elements.dockSaveDraftButton.disabled = disabled;
 	elements.dockPublishButton.disabled = disabled;
-	elements.dockPublishButton.hidden = !showPublish;
 };
 
 const updateHeader = () => {
@@ -2007,6 +2011,8 @@ const updateHeader = () => {
 	elements.recordKicker.textContent = state.isNew ? '新建藏品' : statusLabel(state.current);
 	elements.recordTitle.textContent = state.current.core.title || '未命名藏品';
 	elements.recordId.textContent = state.current.core.item_id || '保存草稿时自动生成永久编号';
+	const identifier = elements.editorSurface.querySelector('[data-item-id-output]');
+	if (identifier && state.current.core.item_id) identifier.textContent = state.current.core.item_id;
 	const waitingForExactType = Boolean(state.pendingObjectCategory);
 	const phaseText = describeSaveState();
 	const saveStateText = waitingForExactType
@@ -2025,7 +2031,7 @@ const updateHeader = () => {
 	elements.reviewButton.hidden = !pendingWriteReview;
 	const readonly = isWithdrawn();
 	elements.saveDraftButton.hidden = readonly;
-	elements.publishButton.hidden = readonly || state.activeTab !== 'privacy';
+	elements.publishButton.hidden = true;
 	elements.saveDraftButton.disabled = readonly || waitingForExactType;
 	elements.publishButton.disabled = readonly || waitingForExactType;
 	elements.saveDraftButton.title = readonly
@@ -2066,7 +2072,6 @@ const updateHeader = () => {
 	else showRecordActionDock({
 		status: saveStateText,
 		disabled: waitingForExactType,
-		showPublish: state.activeTab === 'privacy',
 	});
 	if (state.activeTab === 'translation') {
 		elements.saveDraftButton.hidden = true;
@@ -2134,14 +2139,24 @@ const enterRecordEditor = (tab = 'basic', targetField = '') => {
 	updateHeader();
 	renderTabs();
 	renderEditor();
-	if (!targetField) return;
-	requestAnimationFrame(() => {
-		const control = elements.editorSurface.querySelector(`[data-field="${CSS.escape(targetField)}"]`);
-		if (!control) return;
-		control.closest('details')?.setAttribute('open', '');
-		control.scrollIntoView({ behavior: 'smooth', block: 'center' });
-		control.focus();
-	});
+	if (targetField) focusRecordField(targetField);
+};
+
+const focusRecordField = (field) => {
+	const surface = elements.editorSurface;
+	const selector = {
+		'publication-copy-confirm': '#publication-copy-confirm',
+		'image-input': '#image-input',
+		object_type: '.object-type-control',
+	}[field];
+	const control = (selector && surface.querySelector(selector)) || surface.querySelector(`[data-field="${CSS.escape(field)}"]`);
+	if (!control) {
+		surface.scrollIntoView({ block: 'start' });
+		return;
+	}
+	for (let parent = control.closest('details'); parent; parent = parent.parentElement?.closest('details')) parent.open = true;
+	control.focus({ preventScroll: true });
+	(control.closest('.form-field, .confirm-box, .image-dropzone') ?? control).scrollIntoView({ block: 'center' });
 };
 
 const similarCoreFieldCodes = [
@@ -2307,10 +2322,10 @@ const fieldVisibilityBadge = (scope, fieldCode) => {
 // renderBasic / renderSpecific 渲染前重建，renderField 直接在字段旁标出对应问题，
 // 不再需要发布失败后到“发布前预览”清单里反查字段位置。
 let activeFieldIssueMap = new Map();
-const buildFieldIssueMap = (tab) => {
+const buildFieldIssueMap = (tab, issues) => {
 	const map = new Map();
 	if (!state.current || isWithdrawn()) return map;
-	for (const issue of currentPreviewIssues()) {
+	for (const issue of issues ?? currentPreviewIssues()) {
 		if (!issue.field || issue.tab !== tab) continue;
 		const messages = map.get(issue.field) ?? [];
 		messages.push(issue.message);
@@ -2435,9 +2450,7 @@ const renderField = ({
 	const help = briefFieldHelp({ fieldCode, rawHelp, multi, hasOptions: options.length > 0 });
 	// 每个字段最多显示一条提示：有错误时只显示错误；否则依次选择联动提示、
 	// 分组提示或简短帮助，避免红色和灰色说明同时堆叠。
-	const notes = fieldIssues.length
-		? `<span class="field-error" role="alert">${escapeHtml(briefFieldError(fieldIssues))}</span>`
-		: albumState
+	const notes = albumState
 			? `<span class="field-context${albumState.warning ? ' is-warning' : ''}">${escapeHtml(albumState.message)}</span>`
 			: regionState?.message
 			? `<span class="field-context${regionState.warning ? ' is-warning' : ''}">${escapeHtml(regionState.message)}</span>`
@@ -2446,10 +2459,29 @@ const renderField = ({
 				: help.text
 					? `<span class="field-help"${help.full && help.full !== help.text ? ` title="${escapeHtml(help.full)}"` : ''}>${escapeHtml(help.text)}</span>`
 					: '';
-	return `<${wrapperTag} class="form-field ${wide ? 'is-wide' : ''} ${fieldCode === 'object_type' ? 'is-object-type' : ''}${fieldIssues.length ? ' is-invalid' : ''}">
+	return `<${wrapperTag} data-editor-field="${escapeHtml(fieldCode)}" class="form-field ${wide ? 'is-wide' : ''} ${fieldCode === 'object_type' ? 'is-object-type' : ''}${fieldIssues.length ? ' is-invalid' : ''}">
 		<span class="field-label">${escapeHtml(label)}${required ? '<span class="required-mark">必填</span>' : ''}${fieldVisibilityBadge(scope, fieldCode)}</span>
-		${control}${notes ? `<span class="field-notes">${notes}</span>` : ''}
+		${control}<span class="field-notes"><span class="field-error" role="alert">${escapeHtml(briefFieldError(fieldIssues))}</span>${notes}</span>
 	</${wrapperTag}>`;
+};
+
+// 只更新有变化的提示。字段联动时同步清掉同组错误，保留光标和正在输入的文字。
+const refreshFieldErrors = (issues) => {
+	if (!['quick', 'basic', 'specific'].includes(state.activeTab)) return;
+	const next = buildFieldIssueMap(state.activeTab === 'quick' ? 'basic' : state.activeTab, issues);
+	for (const field of new Set([...activeFieldIssueMap.keys(), ...next.keys()])) {
+		const message = briefFieldError(next.get(field) ?? []);
+		if (message === briefFieldError(activeFieldIssueMap.get(field) ?? [])) continue;
+		for (const row of elements.editorSurface.querySelectorAll(`[data-editor-field="${CSS.escape(field)}"]`)) {
+			row.classList.toggle('is-invalid', Boolean(message));
+			row.querySelector('.field-error').textContent = message;
+			for (const input of row.querySelectorAll('[data-field]')) {
+				if (message) input.setAttribute('aria-invalid', 'true');
+				else if (!input.classList.contains('is-invalid')) input.removeAttribute('aria-invalid');
+			}
+		}
+	}
+	activeFieldIssueMap = next;
 };
 
 const albumRelationSummary = () => {
@@ -2521,20 +2553,29 @@ const refreshAlbumRelationState = () => {
 };
 
 // 快捷页直接绑定已完整加载的同一条记录；未展示字段不参与裁剪或重建。
+const letterTranscriptionDefinition = {
+	name: '信件电子文字',
+	rule: '按原件逐字录入并保留称呼、段落、换行、落款和日期；无法辨认写〔不清〕，缺失文字写□。私人地址、电话、证件号码和清晰签名等敏感内容不得进入公开文字。',
+};
+
 const renderQuick = () => {
 	activeFieldIssueMap = buildFieldIssueMap('basic');
-	const coreField = (fieldCode) => renderField({ fieldCode, definition: commonDefinition(fieldCode),
-		value: state.current.core[fieldCode], required: ['title', 'date_display', 'accession_date', 'object_type'].includes(fieldCode) });
-	return `<section class="form-section quick-editor"><div class="section-heading"><div><h3>${state.isNew ? '建立档案草稿' : '常用信息'}</h3>
-		<p>${state.isNew ? '先填写实际入藏日期、分类和题名，再保存草稿。' : '修改后先保存草稿，公开内容须经过发布检查。'}</p></div></div>
-		<div class="record-identifiers"><div><span>永久编号 · 只读</span><output>${escapeHtml(state.current.core.item_id || '首次保存后分配')}</output></div></div>
-		${state.isNew ? `<div class="form-grid">${coreField('accession_date')}${coreField('object_type')}</div>
-		<p class="quick-date-help">入藏日期是实际接收／获得日期。<button class="text-button" data-use-today type="button">使用今天</button></p>` : ''}
+	const coreField = (fieldCode) => {
+		const definition = commonDefinition(fieldCode);
+		return renderField({ fieldCode, definition, value: state.current.core[fieldCode],
+			required: definition?.required || basicFieldRule(fieldCode).required });
+	};
+	return `<section class="form-section quick-editor"><div class="section-heading"><div><h3>常用信息</h3>
+		<p>首次保存按分类和实际入藏日期分配永久编号。之后修改资料，编号保持不变。</p></div></div>
+		<div class="form-grid">${coreField('object_type')}${coreField('accession_date')}</div>
+		${state.isNew ? '<p class="quick-date-help"><button class="text-button" data-use-today type="button">使用今天</button></p>' : ''}
 		<div class="form-grid quick-fields">${coreField('title')}${coreField('date_display')}
 		<div class="quick-field-action"><button class="text-button" data-date-unknown type="button">年代未知</button></div>
+		${coreField('batch_id')}${coreField('physical_location')}
 		${renderField({ scope: 'public', fieldCode: 'description', value: state.current.public_view.description })}
+		${state.current.core.object_type === 'LET' ? renderField({ scope: 'public', fieldCode: 'transcription', definition: letterTranscriptionDefinition, value: state.current.public_view.transcription }) : ''}
 		${renderField({ scope: 'public', fieldCode: 'tags', value: state.current.public_view.tags ?? [] })}</div>
-		<button class="quiet-button" data-mobile-tab="basic" type="button">查看完整资料与专属必填项</button>
+		<button class="quiet-button" data-mobile-tab="basic" type="button">编辑完整资料</button>
 	</section>`;
 };
 
@@ -2623,15 +2664,9 @@ const renderBasic = () => {
 			context: rule.context,
 		})).join('')}</div></details>`;
 	}).join('');
-	const publicTranscriptionDefinition = state.current.core.object_type === 'LET'
-		? {
-			name: '信件电子文字',
-			rule: '按原件逐字录入并保留称呼、段落、换行、落款和日期；无法辨认写〔不清〕，缺失文字写□。私人地址、电话、证件号码和清晰签名等敏感内容不得进入公开文字。',
-		}
-		: undefined;
 	const isLetter = state.current.core.object_type === 'LET';
 	const publicSupplementFields = [
-		...(!isLetter ? [{ fieldCode: 'transcription', definition: publicTranscriptionDefinition }] : []),
+		...(!isLetter ? [{ fieldCode: 'transcription' }] : []),
 		{ fieldCode: 'tags' },
 		...(!state.isNew || hasMeaningfulValue(state.current.public_view.revision_note) ? [{
 			fieldCode: 'revision_note',
@@ -2641,10 +2676,11 @@ const renderBasic = () => {
 	const publicSupplementFilled = publicSupplementFields.filter(({ fieldCode }) => hasMeaningfulValue(state.current.public_view[fieldCode])).length;
 	return `<section class="form-section">
 		<div class="section-heading"><div><h3>常用档案信息</h3><p>先填写以下六项；来源、尺寸和研究记录可在补充信息中展开。</p></div></div>
-		<div class="record-identifiers"><div><span>永久编号</span><output>${escapeHtml(state.current.core.item_id || '首次保存后分配')}</output></div>
+		<div class="record-identifiers"><div><span>永久编号</span><output data-item-id-output>${escapeHtml(state.current.core.item_id || '首次保存后分配')}</output></div>
 		<div><span>收藏品编码 · 自动生成</span><output data-collection-code-output>${escapeHtml(state.current.core.collection_code || '待填写编码组成字段')}</output></div></div>
 	<div class="form-grid common-info-grid">${objectTypeField}${primary}</div>
-	${state.isNew ? '<p class="quick-date-help">请填写实际接收／获得日期。<button class="text-button" data-use-today type="button">使用今天</button></p>' : ''}
+	<p class="quick-date-help">${state.isNew ? '<button class="text-button" data-use-today type="button">今天入藏</button>' : ''}
+		<button class="text-button" data-date-unknown type="button">年代未知</button></p>
 	</section>
 	${renderAlbumRelations()}
 	<section class="basic-code-logic-panel" aria-label="编码生成逻辑">
@@ -2652,7 +2688,7 @@ const renderBasic = () => {
 	</section>
 	<section class="form-section"><div class="section-heading"><div><h3>访客看到的内容</h3><p>这些文字会进入公开页面，请不要填写敏感信息。</p></div></div>
 		<div class="form-grid">${renderField({ scope: 'public', fieldCode: 'description', value: state.current.public_view.description })}
-		${isLetter ? renderField({ scope: 'public', fieldCode: 'transcription', definition: publicTranscriptionDefinition, value: state.current.public_view.transcription }) : ''}</div>
+		${isLetter ? renderField({ scope: 'public', fieldCode: 'transcription', definition: letterTranscriptionDefinition, value: state.current.public_view.transcription }) : ''}</div>
 		<details class="more-fields" data-details-key="public-supplement"><summary><span class="more-fields-summary-title">公开文字补充${publicSupplementFilled ? ` · 已填 ${publicSupplementFilled} 项` : ''}</span></summary>
 		<div class="form-grid">${publicSupplementFields.map(({ fieldCode, definition }) => renderField({ scope: 'public', fieldCode, definition, value: state.current.public_view[fieldCode] })).join('')}</div></details>
 	</section>
@@ -2673,24 +2709,29 @@ const imageSaveStateLabel = (image) => {
 	}
 };
 const renderImages = () => {
-	const hasUnsavedImages = state.images.some((image) => image.kind === 'new');
+	const newImages = state.images.filter((image) => image.kind === 'new');
+	const hasUnsavedImages = newImages.length > 0;
+	const pendingBytes = newImages.reduce((total, image) => total + (image.file?.size ?? 0), 0);
+	const formatSize = (bytes) => bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+	const available = state.adminMode === 'online' ? ` · 本次还可添加约 ${formatSize(Math.max(0, 60 * 1024 * 1024 - pendingBytes))}` : '';
 	const needsPublicationCopyConfirmation = hasUnsavedImages && !state.confirmedPublicationCopies;
 	const coverIndex = state.images.findIndex((image) => image.homepageCover);
 	const categoryLabel = categoryForObjectType(state.current.core.object_type)?.label ?? '本分类';
 	const imageCards = state.images.map((image, index) => {
 		const altText = displayedImageDescription(state.current, image, index, state.images.length);
 		return `
-	<article class="image-card ${image.homepageCover ? 'is-homepage-cover' : ''}"><div class="image-preview"><button class="image-preview-open" type="button" data-image-lightbox="${escapeHtml(image.id)}" aria-label="放大查看第 ${index + 1} 张图片：${escapeHtml(altText)}"><img src="${escapeHtml(image.previewUrl)}" alt="${escapeHtml(altText)}" />
+	<article class="image-card ${image.homepageCover ? 'is-homepage-cover' : ''}"><div class="image-preview"><button class="image-preview-open" type="button" data-image-lightbox="${escapeHtml(image.id)}" aria-label="放大查看第 ${index + 1} 张图片：${escapeHtml(altText)}"><img loading="lazy" decoding="async" src="${escapeHtml(image.previewUrl)}" alt="${escapeHtml(altText)}" />
 		<span class="image-preview-hint">放大查看</span></button></div>
 		<div class="image-meta"><strong>${escapeHtml(image.filename ?? image.file?.name ?? '新图片')}</strong>
 		<span class="image-order-label">第 ${index + 1} 张${index === 0 ? ' · 详情首图' : ''}${image.homepageCover ? ' <em class="homepage-cover-badge">首页封面</em>' : ''}</span>
-		<span class="image-save-label ${image.upload?.state === 'failed' ? 'is-upload-failed' : image.upload?.state === 'staged' ? 'is-upload-staged' : ''}">${escapeHtml(imageSaveStateLabel(image))} · 排序和说明修改后需保存草稿</span>
+		<span class="image-save-label ${image.upload?.state === 'failed' ? 'is-upload-failed' : image.upload?.state === 'staged' ? 'is-upload-staged' : ''}">${escapeHtml(imageSaveStateLabel(image))}</span>
 		<label class="image-description-field"><span>图片说明 <small>访客和屏幕阅读器可见</small></span>
 		<textarea data-image-description data-image-id="${escapeHtml(image.id)}" maxlength="180" rows="3" placeholder="例如：明信片正面，富士山风景图">${escapeHtml(image.description ?? '')}</textarea>
-		<small class="image-description-counter"><output data-image-counter="${escapeHtml(image.id)}">${(image.description ?? '').length}/180</output> · 只描述画面中能够确认的内容，不推断人物身份；不填时使用题名加正面、背面或细节图。</small></label>
+		<small class="image-description-counter"><output data-image-counter="${escapeHtml(image.id)}">${(image.description ?? '').length}/180</output></small></label>
 		<div class="image-actions">
 		<button class="small-button homepage-cover-button" data-image-action="homepage-cover" data-image-id="${escapeHtml(image.id)}" type="button" aria-pressed="${Boolean(image.homepageCover)}" title="${image.homepageCover ? '再次指定，优先于同分类其他已指定档案' : '用于本分类首页封面，不改变详情页图片顺序'}">${image.homepageCover ? '首页封面 · 已选' : '设为首页封面'}</button>
 		<button class="small-button" data-image-action="first" data-image-id="${escapeHtml(image.id)}" type="button" ${index === 0 ? 'disabled title="当前已是首图"' : ''}>设为首图</button>
+		${state.images.length >= 4 ? `<select class="small-button image-position" data-image-position data-image-id="${escapeHtml(image.id)}" aria-label="将第 ${index + 1} 张移至指定位置"><option value="">移至第…</option></select>` : ''}
 		<button class="small-button" data-image-action="up" data-image-id="${escapeHtml(image.id)}" type="button" ${index === 0 ? 'disabled' : ''}>向前</button>
 		<button class="small-button" data-image-action="down" data-image-id="${escapeHtml(image.id)}" type="button" ${index === state.images.length - 1 ? 'disabled' : ''}>向后</button>
 		${image.kind === 'existing' ? `<label class="replacement-label">替换<input class="replacement-input" data-image-id="${escapeHtml(image.id)}" type="file" accept="image/jpeg,image/png,image/webp" /></label>` : ''}
@@ -2698,25 +2739,29 @@ const renderImages = () => {
 		</div></div></article>`;}).join('');
 	const pendingRemoval = state.pendingRemovedImages.length ? `<div class="pending-removal-list">
 		${state.pendingRemovedImages.map((image) => `<div class="pending-removal"><span>${escapeHtml(image.filename)} · 正式发布后进入本地回收区</span>
-		<button class="small-button" data-image-action="undo-remove" data-image-filename="${escapeHtml(image.filename)}" type="button">撤销移除</button></div>`).join('')}
+		<button class="small-button" data-image-action="undo-remove" data-image-filename="${escapeHtml(image.filename)}" type="button">${image.homepageCover && coverIndex < 0 ? '撤销移除并恢复封面' : '撤销移除'}</button></div>`).join('')}
 	</div>` : '';
-	const preflight = state.imagePreflight.length ? `<section class="image-preflight ${state.imagePreflight.some((entry) => !entry.accepted) ? 'has-blocked' : 'is-clear'}" aria-label="图片上传前检查结果">
-		<div><strong>上传前检查</strong><span>${state.imagePreflight.filter((entry) => entry.accepted).length} 张通过，${state.imagePreflight.filter((entry) => !entry.accepted).length} 张已拦截</span></div>
-		<ul>${state.imagePreflight.map((entry) => `<li class="${entry.accepted ? 'is-accepted' : 'is-blocked'}"><strong>${escapeHtml(entry.name)}</strong><span>${escapeHtml(entry.messages.join('；'))}</span></li>`).join('')}</ul>
+	const passed = state.imagePreflight.filter((entry) => entry.accepted);
+	const blocked = state.imagePreflight.filter((entry) => !entry.accepted);
+	const preflight = state.imagePreflight.length ? `<section class="image-preflight ${blocked.length ? 'has-blocked' : 'is-clear'}" aria-label="图片上传前检查结果">
+		<div><strong>本次选图</strong><span>${passed.length} 张通过，${blocked.length} 张已拦截</span></div>
+		${blocked.length ? `<ul>${blocked.map((entry) => `<li class="is-blocked"><strong>${escapeHtml(entry.name)}</strong><span>${escapeHtml(entry.messages.join('；'))}</span></li>`).join('')}</ul>` : ''}
+		${passed.length ? `<details data-details-key="image-check-passed"><summary>核对通过的文件名</summary><ul>${passed.map((entry) => `<li class="is-accepted"><strong>${escapeHtml(entry.name)}</strong></li>`).join('')}</ul></details>` : ''}
 	</section>` : '';
-	return `<section class="form-section"><div class="section-heading"><div><h3>发布图片</h3><p>一次选择多张图片，再用“向前 / 向后”调整页面顺序。</p></div></div>
-		<section class="homepage-cover-setting" aria-label="首页封面设置">
-			<div><strong>首页封面 <span>${escapeHtml(categoryLabel)}</span></strong><p>${coverIndex >= 0 ? `本件指定第 ${coverIndex + 1} 张` : '本件未指定，保留自动挑选'}<small> · 保存草稿并正式发布后生效</small></p>
-			<small>不改变详情页顺序；同类多件指定时，采用最近指定并正式发布的一件。</small></div>
-			${coverIndex >= 0 ? '<button class="text-button" data-homepage-cover-clear type="button">取消本件指定</button>' : ''}
-		</section>
-		<label class="image-dropzone"><strong>选择 JPG、PNG 或 WebP 发布副本</strong>
-		<span>单张不超过 30 MB；不接收 TIFF、RAW、PSD、DNG 或名称含“主档 / 原始”的文件。</span>
+	return `<section class="form-section"><div class="section-heading"><div><h3>发布图片${state.images.length ? ` · ${state.images.length} 张` : ''}</h3></div></div>
+		<label class="image-dropzone"><strong>${state.images.length ? '继续添加' : '选择'} JPG、PNG 或 WebP 发布副本</strong>
+		<span>每次最多选择 50 张，单张不超过 30 MB${state.adminMode === 'online' ? '，每次保存新图共 60 MB 以内' : ''}。不接收 TIFF、RAW、PSD、DNG 或名称含“主档 / 原始”的文件。</span>
 		<input id="image-input" type="file" accept="image/jpeg,image/png,image/webp" multiple /></label>
 		${preflight}
 		${hasUnsavedImages ? `<label class="confirm-box ${needsPublicationCopyConfirmation ? 'is-required' : ''}"><input id="publication-copy-confirm" type="checkbox" ${state.confirmedPublicationCopies ? 'checked' : ''} />
-		<span>我确认新选择的图片是从原始档案中另行制作、经过筛选并完成必要脱敏的发布副本，不是唯一主档或原始扫描件。
-		${needsPublicationCopyConfirmation ? '<strong class="confirm-save-note">保存草稿前必须确认这一项；未确认时不会保存，也不会生成永久编号。</strong>' : ''}</span></label>` : ''}
+		<span><strong class="image-batch-size">待保存 ${newImages.length} 张 · ${formatSize(pendingBytes)}${available}</strong>
+		我确认新选择的图片是从原始档案中另行制作、经过筛选并完成必要脱敏的发布副本，不是唯一主档或原始扫描件。
+		<strong class="confirm-save-note">${needsPublicationCopyConfirmation ? '请先核对并勾选，保存草稿时才会上传。' : '已确认，保存草稿时将一并上传。'}</strong></span></label>` : ''}
+		${state.images.length ? `<section class="homepage-cover-setting" aria-label="首页封面设置">
+			<div><strong>首页封面 <span>${escapeHtml(categoryLabel)}</span></strong><p>${coverIndex >= 0 ? `本件指定第 ${coverIndex + 1} 张` : '本件未指定，保留自动挑选'}<small> · 正式发布后生效</small></p>
+			<small>不改变详情页顺序。同类多件指定时，采用最近指定并正式发布的一件。</small></div>
+			${coverIndex >= 0 ? '<button class="text-button" data-homepage-cover-clear type="button">取消本件指定</button>' : ''}
+		</section><p class="image-caption-help">图片说明可留空，默认使用题名和图片位置。只描述能确认的内容，不推断人物身份。</p>` : ''}
 		${state.images.length ? `<div class="image-list">${imageCards}</div>` : '<div class="empty-state">还没有图片。草稿可以暂时无图保存，但正式发布前至少需要一张。</div>'}
 		${pendingRemoval}
 		<div class="privacy-warning">已保存图片的“移除”和“替换”会先记录在草稿中。只有正式发布成功后，旧发布副本才会进入本地回收区；不会永久删除，也不会影响原始档案主文件。</div>
@@ -2997,6 +3042,7 @@ const renderSpecific = () => {
 					fieldCode,
 					definition: commonDefinition(fieldCode),
 					value,
+					required: dimension.dimension_code === 'CD21' && fieldCode === 'redaction_status',
 				});
 			}).join('');
 		if (!fields) return '';
@@ -3044,7 +3090,7 @@ const renderSpecific = () => {
 // 人工确认只属于当前图文版本。null 表示尚未勾选，false 表示维护者主动取消、需要单独核对。
 const currentPrivacyReview = () => {
 	const review = state.publicationReview;
-	if (!review?.reviewId || state.dirty || review.itemId !== state.current?.core.item_id
+	if (!review?.reviewId || state.dirty || state.pendingObjectCategory || review.itemId !== state.current?.core.item_id
 		|| review.revision !== expectedRecordRevision() || !(review.expiresAt > Date.now())) return null;
 	return review;
 };
@@ -3104,8 +3150,18 @@ const changePrivacySelection = (control) => {
 	}
 };
 
+const currentVersionPublished = () => !state.dirty && !state.isNew && !state.pendingObjectCategory &&
+	state.current?._admin?.hasOfficial && !state.current._admin.hasDraft && pvIsPublished(state.current);
+
 const renderPrivacy = () => {
 	const core = state.current.core;
+	if (currentVersionPublished()) {
+		const message = state.publicationResult?.itemId === core.item_id ? state.publicationResult.message : '当前公开版本没有待发布修改。';
+		return `<section class="form-section"><h3>已发布</h3>
+			<p class="publication-result" role="status">${escapeHtml(message)}
+			<a href="${escapeHtml(publicPreviewUrl(`/archive/${encodeURIComponent(core.item_id)}/`))}">查看当前公开页</a></p>
+			<p>修改资料或图片后，可再次预览并核对新版本。</p></section>`;
+	}
 	const review = currentPrivacyReview();
 	const ready = Boolean(review);
 	const qualityWarnings = contentQualityWarnings();
@@ -3123,7 +3179,6 @@ const renderPrivacy = () => {
 		<div class="status-card"><span>使用状态</span><strong>${escapeHtml(core.use_status === 'U3' ? '已发布' : '未发布')}</strong></div></div>
 		${renderContentQualityPanel(qualityWarnings, '发布前内容质量提示')}
 		${changeSummaryMarkup}
-		${state.publicationResult?.itemId === core.item_id ? `<p class="publication-result" role="status">${escapeHtml(state.publicationResult.message)} <a href="${escapeHtml(publicPreviewUrl(`/archive/${encodeURIComponent(core.item_id)}/`))}">查看当前公开页</a></p>` : ''}
 		${ready ? `<div class="privacy-bulk">
 			<strong role="status" data-privacy-progress></strong>
 			<button class="quiet-button" type="button" data-privacy-bulk hidden>我已逐项核对，一键全选</button>
@@ -3131,7 +3186,7 @@ const renderPrivacy = () => {
 			<small>只确认本次清单。手动取消的项目需单独勾选，修改图文后需重新核对。</small>
 		</div>` : '<button class="quiet-button" type="button" data-prepare-publication>保存并生成本次检查清单</button>'}
 		<ol class="privacy-list">${privacyChecks.map((text, index) => `<li><label class="privacy-item"><input type="checkbox" data-privacy-index="${index}" ${ready && review.checked?.[index] ? 'checked' : ''} ${ready ? '' : 'disabled'} /><span>${index + 1}. ${escapeHtml(text)}</span></label></li>`).join('')}</ol>
-		<div class="privacy-warning">全部确认后，点击“检查并发布”才会提交。</div>
+		<div class="privacy-warning">${ready ? '全部确认后，点击“检查并发布”才会提交。' : '生成清单后才能勾选。保存和核对均不会公开档案。'}</div>
 	</section>`;
 };
 
@@ -3154,12 +3209,14 @@ const schedulePrivacyExpiry = () => {
 const preparePublicationReview = async () => {
 	if (activeOperation) { showToast('当前操作仍在进行，请稍候。', true); return; }
 	try {
-		if (state.dirty || state.isNew || !state.current?._admin?.hasDraft) await saveDraft({ reload: false, silent: true });
-		if (state.dirty) throw new Error('保存期间又有新输入，请先保存这些修改，再逐项确认。');
+		if (state.pendingObjectCategory || !state.current?.core?.object_type || state.dirty || state.isNew || !state.current?._admin?.hasDraft) {
+			await saveDraft({ reload: false, silent: true });
+		}
+		if (state.pendingObjectCategory || state.dirty) throw new Error('保存期间又有新输入，请先保存这些修改，再逐项确认。');
 		const record = state.current, sequence = state.editSequence;
 		setBusy(true, '正在生成本次检查清单…', '核对当前草稿、图片内容和顺序');
 		const review = await apiPost('/api/publication-review', { itemId: record.core.item_id, expectedRevision: expectedRecordRevision() });
-		if (state.current !== record || state.editSequence !== sequence || state.dirty) throw new Error('生成期间内容已改变，请重新生成清单。');
+		if (state.current !== record || state.editSequence !== sequence || state.dirty || state.pendingObjectCategory) throw new Error('生成期间内容已改变，请重新生成清单。');
 		state.publicationReview = review.reviewId && !review.issues?.length
 			? { ...review, itemId: record.core.item_id, checked: privacyChecks.map(() => null), bulk: new Set() }
 			: null;
@@ -3168,9 +3225,10 @@ const preparePublicationReview = async () => {
 		if (state.validationIssues.length) {
 			state.activeTab = 'preview';
 			showToast('仍有待补项目，请按清单定位并补齐，当前不会发布。', true);
-		}
+		} else if (state.publicationReview) state.activeTab = 'privacy';
+		else throw new Error('未能生成有效清单，请重新核对。');
 		renderTabs(); renderEditor(); updateHeader();
-		const action = elements.editorSurface.querySelector('[data-privacy-bulk]');
+		const action = elements.editorSurface.querySelector('[data-privacy-bulk], .check-panel .issue-button');
 		action?.focus({ preventScroll: true });
 		action?.scrollIntoView({ block: 'center' });
 	} catch (error) { showToast(error.message, true); }
@@ -3182,40 +3240,62 @@ elements.editorSurface.addEventListener('click', event => {
 	if (action && !action.hidden && !activeOperation) changePrivacySelection(action);
 });
 
+const isAccessionDate = (value) => {
+	if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+	const day = new Date(`${value}T00:00:00Z`);
+	return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value;
+};
+
 const currentPreviewIssues = () => {
 	const issues = [];
 	const add = (code, tab, message, field = '') => issues.push({ code, tab, message, field });
-	if (!state.current.core.item_id) add('item_id', 'basic', '保存一次草稿后才会生成永久编号。', 'item_id');
+	if (state.pendingObjectCategory) add('exact_type', 'basic', '请选择精确类型。', 'object_type');
 	for (const definition of state.standards.commonFields.fields.filter((candidate) => candidate.required)) {
 		if (['record_status', 'item_id', 'privacy_level', 'created_date'].includes(definition.field_code)) continue;
 		const value = state.current.core[definition.field_code];
-		if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) {
+		if (!hasMeaningfulValue(value) || (typeof value === 'string' && !value.trim())) {
 			add(`required_${definition.field_code}`, 'basic', `${definition.name}尚未填写。`, definition.field_code);
 		}
 	}
+	const date = state.current.core.accession_date;
+	if (date && !isAccessionDate(date)) add('date_format', 'basic', '请填有效入藏日期，例如 2001-02-03。', 'accession_date');
 	if (state.current.metadata.schema !== schemaForType(state.current.core.object_type)) {
 		add('schema', 'specific', '藏品类型与对象专属信息结构不一致。');
 	}
-	issues.push(...getCollectionCodeResult().issues);
+	if (state.current.core.object_type === 'CRD' &&
+		!['RD-CLEAR', 'RD-MASK', 'RD-PART'].includes(state.current.metadata.dimensions?.CD21?.redaction_status)) {
+		add('card_redaction_status', 'specific', '请核对卡片并选择实际遮盖情况。', 'redaction_status');
+	}
+	for (const issue of getCollectionCodeResult().issues) {
+		// 显示年代等字段同时参与必填和编码校验，同一缺项只需处理一次。
+		if (issue.field && issues.some(entry => entry.tab === issue.tab && entry.field === issue.field)) continue;
+		issues.push(issue);
+	}
 	if (!state.images.length) add('images_empty', 'images', '正式发布前至少需要一张发布图片。');
 	if (state.images.some((image) => image.kind === 'new') && !state.confirmedPublicationCopies) {
 		add('publication_copy_confirmation', 'images', '请先确认新增图片是经过筛选、压缩并完成必要脱敏的发布副本；确认后才能保存草稿。', 'publication-copy-confirm');
 	}
-	if (!privacyProgress().complete) add('privacy_confirmation', 'privacy', '正式发布前，请完成本次隐私检查。');
-	const serverIssues = state.validationIssues.filter((issue) =>
+	if (!currentVersionPublished() && !privacyProgress().complete) add('privacy_confirmation', 'privacy', '正式发布前，请完成本次隐私检查。');
+	const serverIssues = state.validationIssues.filter((issue) => issue.code !== 'privacy_confirmation' &&
 		!issues.some((candidate) => candidate.code === issue.code ||
 			(candidate.field && candidate.field === issue.field && candidate.tab === issue.tab)));
-	return [...issues, ...serverIssues];
+	// 按录入顺序定位，避免从图片返回时先跳到批次，再回头找入藏日期。
+	const order = isMobileLayout() && state.activeTab !== 'basic'
+		? ['object_type', 'accession_date', 'title', 'date_display', 'batch_id', 'physical_location'] : primaryCoreFields;
+	const rank = (issue) => issue.tab === 'basic' && order.includes(issue.field) ? order.indexOf(issue.field) : order.length;
+	return [...issues, ...serverIssues].sort((a, b) => rank(a) - rank(b));
 };
 
 const draftSavePrerequisiteIssues = () => {
 	const issues = [];
 	const add = (code, tab, message, field = '') => issues.push({ code, tab, message, field });
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(state.current?.core?.accession_date ?? '')) {
-		add('draft_accession_date', 'basic', '草稿未保存：请先填写正确的入藏日期。', 'accession_date');
+	if (state.pendingObjectCategory || !state.current?.core?.object_type) {
+		add('draft_object_type', 'basic', state.pendingObjectCategory
+			? '草稿未保存：请先选择当前分类下的精确类型。'
+			: '草稿未保存：请先选择正式的藏品类型。', 'object_type');
 	}
-	if (!state.current?.core?.object_type) {
-		add('draft_object_type', 'basic', '草稿未保存：请先选择正式的藏品类型。', 'object_type');
+	if (!isAccessionDate(state.current?.core?.accession_date)) {
+		add('draft_accession_date', 'basic', '草稿未保存：请先填写正确的入藏日期。', 'accession_date');
 	}
 	if (!state.current?.core?.title?.trim()) {
 		add('draft_title', 'basic', '草稿未保存：请先填写题名。', 'title');
@@ -3226,6 +3306,51 @@ const draftSavePrerequisiteIssues = () => {
 	return issues;
 };
 
+// 底栏只做导航和生成清单。勾选与正式发布始终由两个独立的操作完成。
+const nextRecordStep = (issues) => {
+	const { activeTab } = state;
+	if (activeTab === 'translation' || isWithdrawn()) return null;
+	if (currentVersionPublished()) {
+		return activeTab === 'privacy' ? null : { action: 'view', label: '查看公开页' };
+	}
+	const image = issues.find(issue => issue.tab === 'images');
+	const basic = issues.find(issue => issue.tab === 'basic');
+	const specific = issues.find(issue => issue.tab === 'specific');
+	const exact = issues.find(issue => issue.code === 'exact_type');
+	const first = exact ?? (activeTab === 'images' ? image : null) ?? basic ?? image ?? specific;
+	if (first) {
+		if (first.code === 'images_empty') return { tab: 'images', field: 'image-input', label: '选择图片' };
+		if (first.code === 'publication_copy_confirmation') return { tab: 'images', field: first.field, label: '核对发布副本' };
+		const quick = first.tab === 'basic' && isMobileLayout() && activeTab !== 'basic' && primaryCoreFields.includes(first.field);
+		const labels = { accession_date: '核对入藏日期', title: '填写题名', date_display: '填写年代',
+			batch_id: '填写批次编号', physical_location: '填写存放位置', country: '补充地点', themes: '选择主题',
+			condition_grade: '选择保存等级', condition_details: '核对保存情况', redaction_status: '核对遮盖情况' };
+		return { tab: quick ? 'quick' : first.tab, field: first.field,
+			label: exact ? '选择精确类型' : labels[first.field] ?? ({ basic: '补基本信息', images: '检查图片', specific: '补专属信息' })[first.tab] };
+	}
+	if (activeTab !== 'preview' && activeTab !== 'privacy') return { tab: 'preview', label: '发布前预览' };
+	if (!currentPrivacyReview()) return { action: 'review',
+		label: state.dirty || state.isNew || !state.current._admin?.hasDraft ? '保存并生成清单' : '生成隐私清单' };
+	if (activeTab === 'preview') return { tab: 'privacy', label: '回到隐私清单' };
+	const { count, complete } = privacyProgress();
+	return complete ? null : { action: 'check', label: `继续核对 ${count}/${privacyChecks.length}` };
+};
+
+const syncRecordActions = (issues) => {
+	if (state.recordViewMode !== 'editor' || isWithdrawn() || state.activeTab === 'translation') return;
+	const step = nextRecordStep(issues);
+	const next = document.querySelector('#mobile-next-button');
+	next.hidden = !step;
+	if (step) next.textContent = step.label;
+	const showPublish = state.activeTab === 'privacy' && !step && !currentVersionPublished() && privacyProgress().complete;
+	elements.publishButton.hidden = !showPublish;
+	elements.dockPublishButton.hidden = !showPublish;
+	if (currentVersionPublished() && state.activeTab === 'privacy') {
+		elements.saveDraftButton.hidden = true;
+		hideRecordActionDock();
+	}
+};
+
 const updateTaskSummary = () => {
 	if (!state.current || state.workspaceMode !== 'records') {
 		elements.taskSummary.hidden = true;
@@ -3234,6 +3359,7 @@ const updateTaskSummary = () => {
 
 	const readonly = isWithdrawn();
 	const issues = readonly ? [] : currentPreviewIssues().filter((issue) => issue.code !== 'privacy_confirmation');
+	syncRecordActions(issues);
 	const tabOrder = ['basic', 'images', 'specific'];
 	const tabLabels = { basic: '基本资料', images: '发布图片', specific: '专属资料', privacy: '隐私确认' };
 	const counts = new Map(tabOrder.map((tab) => [tab, issues.filter((issue) => issue.tab === tab).length]));
@@ -3250,22 +3376,24 @@ const updateTaskSummary = () => {
 	} else if (waitingForExactType) {
 		title = '先选择精确资料类型';
 		detail = '完成精确类型后，系统才能套用正确的专属字段和编码规则。';
-	} else if (state.dirty) {
-		title = '先保存当前修改';
-		detail = issues.length ? `保存后继续处理 ${issues.length} 个待补项目。` : '当前修改尚未保存到本地草稿。';
+	} else if (currentVersionPublished()) {
+		title = '当前档案已发布';
+		detail = '修改资料或图片后，再检查新版本。';
 	} else if (issues.length) {
 		const firstTab = tabOrder.find((tab) => (counts.get(tab) ?? 0) > 0) ?? issues[0].tab;
 		title = `继续完善${tabLabels[firstTab] ?? '档案资料'}`;
 		detail = `目前还有 ${issues.length} 个发布前待补项目，先从最靠前的一组开始。`;
-	} else if (state.current.core.use_status === 'U3' && !state.current._admin?.hasDraft) {
-		title = '当前档案已发布';
-		detail = '可以直接查看公开档案；如需修改，保存草稿后再重新检查发布。';
+	} else if (!currentPrivacyReview()) {
+		title = state.activeTab === 'preview' || state.activeTab === 'privacy' ? '生成隐私检查清单' : '预览档案';
+		detail = '请核对公开文字和图片顺序。生成清单时会保存草稿，尚不会公开。';
 	}
 
 	elements.taskSummaryTitle.textContent = title;
 	elements.taskSummaryDetail.textContent = detail;
 	if (readonly) {
 		elements.taskChips.innerHTML = '<span class="task-chip is-muted">基本资料 · 只读</span><span class="task-chip is-muted">发布图片 · 只读</span>';
+	} else if (currentVersionPublished()) {
+		elements.taskChips.innerHTML = '<span class="task-chip is-complete">无待发布修改</span>';
 	} else {
 		elements.taskChips.innerHTML = `${tabOrder.map((tab) => {
 			const count = counts.get(tab) ?? 0;
@@ -3746,14 +3874,14 @@ const renderPreview = () => {
 				${letterReadingModes.map((mode) => `<button type="button" data-letter-mode-select="${escapeHtml(mode.value)}" aria-pressed="${String(mode.value === initialLetterMode)}">${escapeHtml(mode.label)}</button>`).join('')}
 			</div>` : ''}
 			<p class="letter-reading-introduction">${hasPublicTranscription
-				? '以下为经过公开与隐私检查的电子转录，保留原有段落与换行；原件图片是最终核对依据。'
-				: '这封信暂未提供公开电子转录，当前仅展示经过检查的原件发布副本。'}</p>
+				? '请对照原件核对电子文字的内容、段落和换行。'
+				: '这封信暂未提供电子文字，当前仅展示原件发布副本。'}</p>
 		</header>` : '';
 	const letterTranscription = isLetter && hasPublicTranscription ? `
 		<article class="letter-transcription" aria-labelledby="letter-transcription-heading">
 			<header>
 				<div><h2 id="letter-transcription-heading">电子文字</h2></div>
-				<span>${record.core.transcription_status ? escapeHtml(pvCodeLabel(record.core.transcription_status)) : '公开转录'}</span>
+				${record.core.transcription_status && record.core.transcription_status !== 'TX0' ? `<span>${escapeHtml(pvCodeLabel(record.core.transcription_status))}</span>` : ''}
 			</header>
 			<div class="letter-transcription-text">${escapeHtml(view.transcription)}</div>
 			<footer><span>〔不清〕表示原件难以辨认</span><span>□ 表示原件文字缺失</span></footer>
@@ -3863,24 +3991,25 @@ const renderPreview = () => {
 		<p class="preview-neighbors-note">正式发布后，页面底部还会按同类已发布档案自动出现“上一件 / 下一件”导航；顺序由正式发布数据决定，不在预览中模拟。</p>
 	</article>`;
 
+	const mobile = isMobileLayout();
 	return `<div class="preview-shell">
 	<div class="preview-main">
 		<div class="preview-toolbar">
-			<div class="preview-toolbar-copy"><strong>发布前真实预览</strong>
-				<span>与正式档案页使用同一套数据和排版规则，完整显示将要公开的文字、图片、来源和专属资料；全站页首、页脚不在此重复。预览不会把草稿公开。</span></div>
+			<div class="preview-toolbar-copy"><strong>发布前预览</strong>
+				<span>核对访客将看到的文字、图片和顺序。预览不会公开草稿。</span></div>
 			<div class="preview-viewport-toggle" role="group" aria-label="切换预览设备">
-				<button type="button" data-preview-viewport="desktop" aria-pressed="true">电脑</button>
-				<button type="button" data-preview-viewport="mobile" aria-pressed="false">手机</button>
+				<button type="button" data-preview-viewport="desktop" aria-pressed="${!mobile}">电脑</button>
+				<button type="button" data-preview-viewport="mobile" aria-pressed="${mobile}">手机</button>
 			</div>
 		</div>
-		<div class="preview-viewport is-desktop" data-preview-viewport-shell>
+		<div class="preview-viewport ${mobile ? 'is-mobile' : 'is-desktop'}" data-preview-viewport-shell>
 			<div class="preview-frame pv-site">${pageMarkup}</div>
 		</div>
 	</div>
 	<aside class="check-panel"><h4>发布前缺失项</h4>
 		<p>点击一项可回到相应位置处理。预览不会把草稿公开。</p>
 		${issues.length ? `<ul class="issue-list">${issues.map((issue) => `<li><button class="issue-button" data-issue-tab="${escapeHtml(issue.tab)}" data-issue-field="${escapeHtml(issue.field ?? '')}" type="button">${escapeHtml(issue.message)}</button></li>`).join('')}</ul>`
-			: '<div class="check-complete">字段、图片与隐私检查均已通过，可以正式发布。</div>'}
+			: `<div class="check-complete">${currentVersionPublished() ? '当前档案已发布。' : '字段、图片与隐私检查均已通过，可以正式发布。'}</div>`}
 		${renderContentQualityPanel(qualityWarnings)}
 	</aside></div>`;
 };
@@ -4038,7 +4167,9 @@ function renderEditor() {
 	}
 	updateTabCompletionBadges();
 	const previousTab = elements.editorSurface.dataset.renderedTab ?? '';
-	const preserveDetailsOpen = previousTab === state.activeTab;
+	const recordKey = `${state.current.core.item_id ?? ''}:${state.current.core.object_type}`;
+	const preserveDetailsOpen = previousTab === state.activeTab && elements.editorSurface.dataset.recordKey === recordKey;
+	elements.editorSurface.dataset.recordKey = recordKey;
 	const previousDetailsOpen = preserveDetailsOpen ? captureEditorDetailsOpenState() : new Map();
 	if (isWithdrawn()) {
 		const reason = state.current._admin?.withdrawalReason;
@@ -4068,7 +4199,7 @@ function renderEditor() {
 	refreshAdministrativeRegionOptions();
 }
 
-const updateTabCompletionBadges = () => {
+const updateTabCompletionBadges = (refreshFields = false) => {
 	const tabs = [...document.querySelectorAll('.tab')];
 	if (!state.current) {
 		tabs.forEach((tab) => { tab.querySelector('[data-tab-status]').textContent = ''; });
@@ -4084,6 +4215,7 @@ const updateTabCompletionBadges = () => {
 	}
 
 	const issues = currentPreviewIssues();
+	if (refreshFields) refreshFieldErrors(issues);
 	const actionableIssues = issues.filter((issue) => issue.code !== 'privacy_confirmation');
 	const counts = new Map(['basic', 'images', 'specific', 'privacy'].map((tab) => [
 		tab,
@@ -4106,8 +4238,8 @@ const updateTabCompletionBadges = () => {
 			badge.className = 'is-warning';
 		} else if (tabName === 'privacy') {
 			const privacy = privacyProgress();
-			badge.textContent = privacy.label;
-			badge.className = privacy.complete ? 'is-complete' : 'is-pending';
+			badge.textContent = currentVersionPublished() ? '已发布' : privacy.label;
+			badge.className = currentVersionPublished() || privacy.complete ? 'is-complete' : 'is-pending';
 		} else if (tabName === 'preview') {
 			badge.textContent = '可预览';
 			badge.className = 'is-complete';
@@ -4181,7 +4313,7 @@ const setFieldValue = (scope, dimension, fieldCode, value) => {
 	state.dirty = true;
 	noteRecordEdit();
 	state.validationIssues = [];
-	updateTabCompletionBadges();
+	updateTabCompletionBadges(true);
 	updateHeader();
 	scheduleAutoSaveDraft();
 };
@@ -4259,27 +4391,28 @@ const applyObjectTypeChange = async (value) => {
 	return true;
 };
 
+const finishObjectTypeSelection = () => {
+	const wasPending = Boolean(state.pendingObjectCategory);
+	state.pendingObjectCategory = '';
+	state.validationIssues = state.validationIssues.filter((issue) => issue.code !== 'draft_object_type');
+	renderEditor();
+	updateHeader();
+	// 等待精确类型时暂停了自动保存，完成选择或退回原分类后接着保存已有修改。
+	if (wasPending) scheduleAutoSaveDraft();
+};
+
 const handleObjectCategoryChange = async (control) => {
 	const category = objectTypeCategories().find((candidate) => candidate.slug === control.value);
 	const dictionaryOptions = state.dictionary.get('object_type') ?? [];
 	const exactOptions = objectTypeOptionsForCategory(category, dictionaryOptions);
 	const currentCategory = categoryForObjectType(state.current.core.object_type);
 	if (!category || category.slug === currentCategory?.slug) {
-		state.pendingObjectCategory = '';
-		renderEditor();
-		updateHeader();
+		finishObjectTypeSelection();
 		return;
 	}
 	if (exactOptions.length === 1) {
-		if (!await applyObjectTypeChange(exactOptions[0].code)) {
-			state.pendingObjectCategory = '';
-			renderEditor();
-			updateHeader();
-			return;
-		}
-		state.pendingObjectCategory = '';
-		renderEditor();
-		updateHeader();
+		await applyObjectTypeChange(exactOptions[0].code);
+		finishObjectTypeSelection();
 		return;
 	}
 	state.pendingObjectCategory = category.slug;
@@ -4299,15 +4432,8 @@ const handleFieldChange = async (control) => {
 	}
 	const value = cleanValue(control);
 	if (scope === 'core' && fieldCode === 'object_type') {
-		if (!value || !await applyObjectTypeChange(value)) {
-			state.pendingObjectCategory = '';
-			renderEditor();
-			updateHeader();
-			return;
-		}
-		state.pendingObjectCategory = '';
-		renderEditor();
-		updateHeader();
+		if (value) await applyObjectTypeChange(value);
+		finishObjectTypeSelection();
 		return;
 	}
 	setFieldValue(scope, dimension, fieldCode, value);
@@ -4381,6 +4507,18 @@ const fileSha256 = async (file) => {
 const createNewImage = (file, description = '', sha256 = '') => ({
 	id: `new-${crypto.randomUUID()}`, kind: 'new', file, previewUrl: URL.createObjectURL(file), description, sha256,
 });
+
+// 位置与封面只存于当前编辑会话。按包含已移除图片的顺序记录，同批多张可任意顺序撤销。
+const rememberRemovedImage = (image, index) => {
+	if (state.pendingRemovedImages.some((candidate) => candidate.filename === image.filename)) return;
+	const restoreIndex = state.pendingRemovedImages.map((entry) => entry.restoreIndex)
+		.filter(Number.isInteger).sort((a, b) => a - b)
+		.reduce((position, removed) => removed <= position ? position + 1 : position, index);
+	state.pendingRemovedImages.push({
+		filename: image.filename, previewUrl: image.previewUrl, description: image.description ?? '',
+		restoreIndex, homepageCover: image.homepageCover, homepageCoverToken: image.homepageCoverToken,
+	});
+};
 
 const preflightSelectedImages = async (files) => {
 	const results = [];
@@ -4494,11 +4632,6 @@ const autoSaveDraft = async () => {
 		}
 		// 已有更具体的登录失效或版本冲突提示时，不被自动保存的通用待核对覆盖。
 		if (['auth', 'conflict'].includes(state.savePhase) && phase === 'unknown') return;
-		if (error.code === 'DRAFT_PREREQUISITE') {
-			// 草稿最低条件不齐时不反复请求：保持现有编辑提示，等下一次修改。
-			console.error('[auto-save] 草稿最低条件未齐，暂不自动保存', error);
-			return;
-		}
 		setSavePhase(phase, detail);
 		console.error('[auto-save] 草稿自动保存失败', error);
 	}
@@ -4509,16 +4642,20 @@ const saveDraft = async ({ reload = true, silent = false, operation = null, auto
 	if (state.writeProtocol !== 2 || pendingWriteReview) throw new Error('请先刷新并核对管理服务与上次操作结果；当前输入已保留。');
 	const prerequisiteIssues = draftSavePrerequisiteIssues();
 	if (prerequisiteIssues.length) {
+		const first = prerequisiteIssues[0];
+		// 暂停输入或切到后台时只提示缺项，保留当前分区、光标和未完成的输入。
+		if (autoSave) {
+			setSavePhase('incomplete', first.message);
+			return;
+		}
 		state.validationIssues = [
 			...prerequisiteIssues,
 			...state.validationIssues.filter((issue) =>
 				!prerequisiteIssues.some((candidate) => candidate.code === issue.code)),
 		];
-		state.activeTab = state.activeTab === 'quick' ? 'quick' : prerequisiteIssues[0].tab;
-		renderTabs();
-		renderEditor();
-		updateHeader();
-		const error = new Error(prerequisiteIssues[0].message);
+		const inQuick = state.activeTab === 'quick' && first.tab === 'basic';
+		enterRecordEditor(inQuick ? 'quick' : first.tab, first.field);
+		const error = new Error(first.message);
 		error.code = 'DRAFT_PREREQUISITE';
 		throw error;
 	}
@@ -4648,13 +4785,23 @@ const saveDraft = async ({ reload = true, silent = false, operation = null, auto
 			state.isNew = false;
 			state.dirty = false;
 			state.autoSaveNotice = '';
-			state.images = recordImages(data.draft.record);
+			// 自动保存不重画编辑区。按文件名保留当前按钮和图注引用的 id，尤其是重排后。
+			const savedIds = new Map(snapshotImages.filter((image) => image.kind === 'existing').map((image) => [image.filename, image.id]));
+			state.images = recordImages(data.draft.record).map((image) => ({
+				...image, id: savedIds.get(image.filename) ?? image.id,
+			}));
+			for (const image of newImages) {
+				if (image.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(image.previewUrl);
+			}
+			const removedByName = new Map(snapshotRemoved.map((image) => [image.filename, image]));
 			state.pendingRemovedImages = (data.draft.removed_images ?? []).map((filename) => ({
+				...removedByName.get(filename),
 				filename,
 				previewUrl: `/api/image/${encodeURIComponent(data.draft.record.core.item_id)}/${encodeURIComponent(filename)}?variant=preview`,
 				description: data.draft.removed_image_descriptions?.[filename] ?? '',
 			}));
 			state.imagePreflight = [];
+			state.confirmedPublicationCopies = false;
 			setSavePhase('saved', autoSaveTimeLabel());
 		} else {
 			// 保存期间用户继续输入：旧响应只确认旧快照的版本信息，不覆盖新输入、不标成全部已保存。
@@ -4691,8 +4838,10 @@ const saveDraft = async ({ reload = true, silent = false, operation = null, auto
 				updateCancellableOperation(currentOperation, '草稿已保存，正在刷新…', '正在重新读取轻量档案列表');
 			}
 			await loadBootstrap(state.activeId, { operation: currentOperation, keepSelectedRecord: true });
+		} else {
+			if (!concurrentEdits && state.records) syncSavedDraftLists();
+			updateHeader();
 		}
-		else updateHeader();
 		if (!silent) showToast(wasNewRecord
 			? `草稿已保存，永久编号 ${assignedItemId} 已生成。`
 			: `草稿已保存，永久编号 ${assignedItemId} 保持不变。`);
@@ -4709,11 +4858,31 @@ const saveDraft = async ({ reload = true, silent = false, operation = null, auto
 	}
 };
 
+// 自动保存或生成清单前的静默保存不会重新载入整页。列表只保留已确认快照，后续输入不能串回列表。
+const syncSavedDraftLists = () => {
+	const saved = deepClone(state.current);
+	const { core, _admin: admin } = saved;
+	const index = state.records.findIndex((entry) => entry.core.item_id === core.item_id);
+	const previous = state.records[index];
+	if (!state.officialSnapshot && previous?._admin?.hasOfficial && !previous._admin.hasDraft) {
+		const { _admin, ...official } = previous;
+		state.officialSnapshot = deepClone(official);
+	}
+	admin.officialSnapshot = state.officialSnapshot;
+	admin.issues = currentPreviewIssues().filter((issue) => issue.code !== 'exact_type');
+	if (index < 0) state.records.unshift(saved);
+	else state.records[index] = saved;
+	state.drafts = [{
+		item_id: core.item_id, title: core.title, object_type: core.object_type,
+		saved_at: admin.savedAt, issues: admin.issues, pending_removed_count: admin.pendingRemovedImages.length,
+	}, ...state.drafts.filter((draft) => draft.item_id !== core.item_id)];
+	renderRecordList();
+	renderWorkspaceNavigation();
+};
+
 const publishCurrent = async () => {
 	if (state.activeTab !== 'privacy') {
-		state.activeTab = 'privacy';
-		renderTabs();
-		renderEditor();
+		enterRecordEditor('privacy');
 		showToast('请先逐项完成 13 项隐私与发布检查。', true);
 		return;
 	}
@@ -4743,7 +4912,7 @@ const publishCurrent = async () => {
 		state.publicationReview = null;
 		state.publicationResult = { itemId: state.current.core.item_id, message: '发布已完成，公开网站使用本次已确认的版本。' };
 		setBusy(true, '发布已完成，正在刷新…', '公开版本已经安全切换，请稍候');
-		await loadBootstrap(state.current.core.item_id);
+		await loadBootstrap(state.current.core.item_id, { keepSelectedRecord: true });
 		showToast(result.warnings?.length
 			? `发布已完成，但有提示：${result.warnings.join('；')}`
 			: result.deployment?.releaseName
@@ -4764,14 +4933,7 @@ const publishCurrent = async () => {
 			const firstFieldIssue = error.issues.find((issue) => issue.field && issue.tab !== 'privacy');
 			const targetIssue = firstFieldIssue ?? error.issues[0];
 			state.activeTab = targetIssue?.tab ?? 'preview';
-			renderTabs();
-			renderEditor();
-			if (targetIssue?.field) requestAnimationFrame(() => {
-				const control = elements.editorSurface.querySelector(`[data-field="${CSS.escape(targetIssue.field)}"]`);
-				control?.closest('details')?.setAttribute('open', '');
-				control?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-				control?.focus();
-			});
+			enterRecordEditor(state.activeTab, targetIssue?.field);
 		}
 		showToast(operationErrorMessage(error, operation),
 			!isOperationCancellation(error, operation));
@@ -4983,11 +5145,25 @@ document.addEventListener('click', (event) => {
 	const button = event.target.closest('[data-mobile-tab]');
 	if (!button || button.disabled || !state.current) return;
 	enterRecordEditor(button.dataset.mobileTab);
-	window.scrollTo({ top: 0 });
+	if (state.activeTab === 'preview') elements.editorSurface.scrollIntoView({ block: 'start' });
+	else window.scrollTo({ top: 0 });
 });
 document.querySelector('#mobile-next-button').addEventListener('click', () => {
-	const next = { quick: 'images', images: 'basic', basic: 'preview', specific: 'preview', preview: 'privacy' }[state.activeTab];
-	if (next) { enterRecordEditor(next); window.scrollTo({ top: 0 }); }
+	if (!state.current || isWithdrawn() || activeOperation) return;
+	const step = nextRecordStep(currentPreviewIssues());
+	if (!step) return;
+	if (step.action === 'review') return void preparePublicationReview();
+	if (step.action === 'view') return elements.previewLink.click();
+	if (step.action === 'check') {
+		const first = elements.editorSurface.querySelector('[data-privacy-index]:not(:checked)');
+		first?.focus({ preventScroll: true });
+		first?.scrollIntoView({ block: 'center' });
+		return;
+	}
+	if (step.field && step.tab === state.activeTab) focusRecordField(step.field);
+	else enterRecordEditor(step.tab, step.field);
+	if (step.field === 'image-input') elements.editorSurface.querySelector('#image-input')?.click();
+	if (!step.field) elements.editorSurface.scrollIntoView({ block: 'start' });
 });
 elements.editorSurface.addEventListener('click', (event) => {
 	if (isWithdrawn()) return;
@@ -5184,11 +5360,10 @@ elements.recordStatusNav.addEventListener('click', async (event) => {
 elements.taskSummary.addEventListener('click', (event) => {
 	const button = event.target.closest('[data-task-tab]');
 	if (!button || button.disabled || isWithdrawn()) return;
-	state.activeTab = button.dataset.taskTab;
-	renderTabs();
-	renderEditor();
-	updateHeader();
-	document.querySelector(`#tab-${CSS.escape(state.activeTab)}`)?.focus();
+	const tab = button.dataset.taskTab;
+	const issue = currentPreviewIssues().find(entry => entry.tab === tab);
+	enterRecordEditor(tab, issue?.field);
+	if (!issue?.field) elements.editorSurface.scrollIntoView({ block: 'start' });
 });
 
 document.querySelector('.tabs').addEventListener('click', (event) => {
@@ -5238,11 +5413,29 @@ elements.editorSurface.addEventListener('input', (event) => {
 		scheduleAutoSaveDraft();
 		return;
 	}
-	if (event.target.matches('.field-control:not([type="checkbox"])')) handleFieldChange(event.target);
+	if (event.target.matches('.field-control:not([type="checkbox"]):not(.object-type-control)')) handleFieldChange(event.target);
 });
+
+// 只为正在操作的选择框生成位置，避免 50 张图初始就创建 2500 个选项。
+const prepareImagePositions = ({ target }) => {
+	if (!target.matches('[data-image-position]') || target.options.length > 1 || isWithdrawn()) return;
+	state.images.forEach((image, index) => {
+		const option = new Option(`第 ${index + 1} 张`, String(index + 1));
+		option.disabled = image.id === target.dataset.imageId;
+		target.add(option);
+	});
+};
+elements.editorSurface.addEventListener('pointerdown', prepareImagePositions);
+elements.editorSurface.addEventListener('focusin', prepareImagePositions);
 
 elements.editorSurface.addEventListener('change', async (event) => {
 	const control = event.target;
+	if (control.matches('[data-image-position]')) {
+		const position = Number(control.value);
+		control.value = '';
+		arrangeImage(control.dataset.imageId, 'position', position - 1);
+		return;
+	}
 	if (control.matches('[data-album-choice]')) {
 		if (control.value) {
 			setFieldValue('core','','album_id',control.value);
@@ -5260,11 +5453,13 @@ elements.editorSurface.addEventListener('change', async (event) => {
 		handleAdministrativeRegionCommit(control);
 		return;
 	}
+	// 精确类型只在 change 时提交，避免原有专属字段的清空确认弹出两次。
 	if (control.matches('.field-control[type="checkbox"]') || control.tagName === 'SELECT') handleFieldChange(control);
 	if (control.id === 'publication-copy-confirm') {
+		if (isWithdrawn() || !hasPendingImageUploads()) return;
 		state.confirmedPublicationCopies = control.checked;
 		state.validationIssues = state.validationIssues.filter((issue) => issue.code !== 'publication_copy_confirmation');
-		renderEditor();
+		renderEditorPreservingViewport(() => elements.editorSurface.querySelector('#publication-copy-confirm'));
 		updateHeader();
 		if (control.checked) scheduleAutoSaveDraft();
 		return;
@@ -5275,12 +5470,14 @@ elements.editorSurface.addEventListener('change', async (event) => {
 	}
 	if (control.matches('.replacement-input')) {
 		const file = control.files?.[0];
-		if (!file) return;
+		if (!file || isWithdrawn()) return;
+		control.value = '';
 		setBusy(true, '正在检查替换图片…', '不会写入草稿或公开目录');
 		let preflight;
 		try { preflight = await preflightSelectedImages([file]); }
 		catch (error) { showToast(error.message, true); return; }
 		finally { setBusy(false); }
+		if (!control.isConnected || isWithdrawn()) return;
 		state.imagePreflight = preflight.results;
 		if (!preflight.accepted.length) {
 			renderEditor();
@@ -5290,10 +5487,7 @@ elements.editorSurface.addEventListener('change', async (event) => {
 		const index = state.images.findIndex((image) => image.id === control.dataset.imageId);
 		if (index < 0 || state.images[index].kind !== 'existing') return;
 		const previous = state.images[index];
-		if (!state.pendingRemovedImages.some((image) => image.filename === previous.filename)) {
-			state.pendingRemovedImages.push({ filename: previous.filename, previewUrl: previous.previewUrl,
-				description: previous.description ?? '' });
-		}
+		rememberRemovedImage(previous, index);
 		state.images[index] = createNewImage(file, previous.description ?? '', preflight.accepted[0].sha256);
 		state.confirmedPublicationCopies = false;
 		state.validationIssues = [];
@@ -5302,32 +5496,33 @@ elements.editorSurface.addEventListener('change', async (event) => {
 		updateHeader();
 		renderEditor();
 		scheduleAutoSaveDraft();
-		showToast(previous.homepageCover ? '替换已记录，原首页封面指定已取消。请核对新图后重新指定。' : '替换已记录在草稿中。请确认新图片是发布副本后再保存。');
+		if (previous.homepageCover) showToast('替换待保存，原首页封面指定已取消。请核对新图后重新指定。');
 		return;
 	}
 	if (control.id === 'image-input') {
 		const files = [...control.files];
-		if (!files.length) return;
+		if (!files.length || isWithdrawn()) return;
+		control.value = '';
+		if (files.length > 50) { showToast('每次最多选择 50 张图片，请分批添加。', true); return; }
 		setBusy(true, '正在检查图片…', '核对格式、大小、名称和重复内容');
 		let preflight;
 		try { preflight = await preflightSelectedImages(files); }
 		catch (error) { showToast(error.message, true); return; }
 		finally { setBusy(false); }
+		if (!control.isConnected || isWithdrawn()) return;
 		state.imagePreflight = preflight.results;
 		for (const candidate of preflight.accepted) state.images.push(createNewImage(candidate.file, '', candidate.sha256));
 		if (preflight.accepted.length) {
 			state.dirty = true;
 			noteRecordEdit();
 			state.confirmedPublicationCopies = false;
+			state.validationIssues = [];
 		}
-		state.validationIssues = [];
 		updateHeader();
 		renderEditor();
 		scheduleAutoSaveDraft();
 		const blockedCount = preflight.results.length - preflight.accepted.length;
-		showToast(blockedCount
-			? `${preflight.accepted.length} 张通过检查，${blockedCount} 张已拦截，请查看检查结果。`
-			: `${preflight.accepted.length} 张图片已通过上传前检查。`, blockedCount > 0);
+		if (blockedCount) showToast(`${preflight.accepted.length} 张通过检查，${blockedCount} 张已拦截，请查看检查结果。`, true);
 	}
 });
 
@@ -5416,6 +5611,7 @@ elements.editorSurface.addEventListener('click', async (event) => {
 			state.activeTab = 'preview';
 			renderTabs();
 			renderEditor();
+			updateHeader();
 			showToast(action === 'restore-recycle' ? '图片已恢复到草稿，尚未公开。' : '历史版本已恢复为草稿，尚未公开。');
 		} catch (error) {
 			showToast(error.message, true);
@@ -5426,16 +5622,9 @@ elements.editorSurface.addEventListener('click', async (event) => {
 	}
 	const issueButton = event.target.closest('[data-issue-tab]');
 	if (issueButton) {
-		state.activeTab = issueButton.dataset.issueTab;
-		renderTabs();
-		renderEditor();
 		const field = issueButton.dataset.issueField;
-		if (field) requestAnimationFrame(() => {
-			const control = elements.editorSurface.querySelector(`[data-field="${CSS.escape(field)}"]`);
-			control?.closest('details')?.setAttribute('open', '');
-			control?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-			control?.focus();
-		});
+		enterRecordEditor(issueButton.dataset.issueTab, field);
+		if (!field) elements.editorSurface.scrollIntoView({ block: 'start' });
 		return;
 	}
 	const lightboxButton = event.target.closest('[data-image-lightbox]');
@@ -5474,34 +5663,41 @@ elements.editorSurface.addEventListener('click', async (event) => {
 		const removedIndex = state.pendingRemovedImages.findIndex((image) => image.filename === filename);
 		if (removedIndex < 0) return;
 		const [image] = state.pendingRemovedImages.splice(removedIndex, 1);
-		state.images.push({ id: `restored-${crypto.randomUUID()}`, kind: 'existing', filename,
+		const missingBefore = state.pendingRemovedImages.filter((entry) => entry.restoreIndex < image.restoreIndex).length;
+		const restoreAt = Number.isInteger(image.restoreIndex) ? Math.max(0, image.restoreIndex - missingBefore) : state.images.length;
+		const restoreCover = image.homepageCover && !state.images.some((entry) => entry.homepageCover);
+		const restoredId = `restored-${crypto.randomUUID()}`;
+		state.images.splice(restoreAt, 0, { id: restoredId, kind: 'existing', filename,
 			previewUrl: image.previewUrl || `/api/image/${encodeURIComponent(state.current.core.item_id)}/${encodeURIComponent(filename)}`,
+			...(restoreCover ? { homepageCover: true, homepageCoverToken: image.homepageCoverToken } : {}),
 			description: image.description ?? '' });
 		state.dirty = true;
 		noteRecordEdit();
 		state.validationIssues = [];
 		updateHeader();
-		renderEditorPreservingViewport(null);
+		renderEditorPreservingViewport(() => elements.editorSurface.querySelector(`[data-image-lightbox="${CSS.escape(restoredId)}"]`));
+		scheduleAutoSaveDraft();
 		return;
 	}
-	const index = state.images.findIndex((image) => image.id === button.dataset.imageId);
+	arrangeImage(button.dataset.imageId, button.dataset.imageAction);
+});
+
+const arrangeImage = (imageId, action, position) => {
+	if (isWithdrawn() || !state.current) return;
+	const index = state.images.findIndex((image) => image.id === imageId);
 	if (index < 0) return;
-	const action = button.dataset.imageAction;
 	let focusIndex = null;
 	if (action === 'remove') {
 		const [image] = state.images.splice(index, 1);
 		if (image.kind === 'new') URL.revokeObjectURL(image.previewUrl);
-		else if (!state.pendingRemovedImages.some((candidate) => candidate.filename === image.filename)) {
-			state.pendingRemovedImages.push({ filename: image.filename, previewUrl: image.previewUrl,
-				description: image.description ?? '' });
-		}
+		else rememberRemovedImage(image, index);
+		if (!hasPendingImageUploads()) state.confirmedPublicationCopies = false;
 		// 移除后把焦点送回同一位置的那张图片，键盘操作不用从头再找。
 		if (state.images.length) focusIndex = Math.min(index, state.images.length - 1);
 	} else {
-		const targetIndex = action === 'first' ? 0 : action === 'up' ? index - 1 : index + 1;
-		if (targetIndex < 0 || targetIndex >= state.images.length) return;
-		if (action === 'first') state.images.splice(0, 0, state.images.splice(index, 1)[0]);
-		else [state.images[index], state.images[targetIndex]] = [state.images[targetIndex], state.images[index]];
+		const targetIndex = { first: 0, up: index - 1, down: index + 1, position }[action];
+		if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= state.images.length || targetIndex === index) return;
+		state.images.splice(targetIndex, 0, state.images.splice(index, 1)[0]);
 		// 排序后焦点跟随刚移动的那张图片。
 		focusIndex = targetIndex;
 	}
@@ -5510,9 +5706,10 @@ elements.editorSurface.addEventListener('click', async (event) => {
 	state.validationIssues = [];
 	updateHeader();
 	renderEditorPreservingViewport(() => {
-		if (focusIndex === null) return null;
+		if (focusIndex === null) return elements.editorSurface.querySelector('#image-input');
 		const image = state.images[focusIndex];
 		if (!image) return null;
+		if (action === 'position') return elements.editorSurface.querySelector(`[data-image-position][data-image-id="${CSS.escape(image.id)}"]`);
 		const preferred = elements.editorSurface
 			.querySelector(`[data-image-action="${action}"][data-image-id="${CSS.escape(image.id)}"]`);
 		if (preferred && !preferred.disabled) return preferred;
@@ -5521,7 +5718,8 @@ elements.editorSurface.addEventListener('click', async (event) => {
 		return elements.editorSurface
 			.querySelector(`[data-image-action="${fallbackAction}"][data-image-id="${CSS.escape(image.id)}"]`);
 	});
-});
+	scheduleAutoSaveDraft();
+};
 
 // 编辑区图片灯箱：复用速览“放大查看”的交互，发布前可以直接放大核对脱敏情况。
 const showImageLightbox = (index) => {
@@ -5554,6 +5752,14 @@ elements.imageLightbox.addEventListener('keydown', (event) => {
 });
 
 const saveDraftWithFeedback = async () => {
+	if (activeOperation) { showToast('当前操作仍在进行，请稍候。'); return; }
+	// 保存按钮和快捷键共用这个入口。无改动时不要重写版本或清空本次隐私核对。
+	if (state.current?._admin?.hasDraft && !state.isNew && !state.dirty && !state.pendingObjectCategory
+		&& !hasPendingImageUploads() && state.writeProtocol === 2 && !pendingWriteReview) {
+		if (savePhaseIsProblem()) showToast(describeSaveState(), true);
+		else showToast('草稿已保存，没有新的修改。');
+		return;
+	}
 	try { await saveDraft(); }
 	catch (error) {
 		showToast(operationErrorMessage(error),

@@ -1172,11 +1172,11 @@ const getCollectionCodeResult = (record, collectionCodeRules, codeDictionary) =>
 			getRuleFieldValue(record, dimension.dimension_code, field));
 		const hasDimensionValue = dimensionValues.some(hasMeaningfulValue);
 		if (!hasDimensionValue) {
-			const issueField = normalizedFields[0] ?? { field_code: '', scope: 'metadata' };
-			const allCore = normalizedFields.length > 0 && normalizedFields.every((field) => field.scope === 'core');
+			// 一组可以同时包含通用和专属字段。优先定位真正必填的编码项，按该字段确定所在分区。
+			const issueField = dimension.code_fields?.[0] ?? normalizedFields[0] ?? { field_code: '', scope: 'metadata' };
 			issues.push({
 				code: `collection_required_${dimension.dimension_code}`,
-				tab: allCore ? 'basic' : 'specific',
+				tab: issueField.scope === 'core' ? 'basic' : 'specific',
 				field: issueField.field_code,
 				message: `${dimension.name}至少填写一项。`,
 			});
@@ -1284,6 +1284,17 @@ const getAlbumPublicationIssues = async (record) => {
 	return issues;
 };
 
+// 沿用投稿转草稿的日期往返校验。先排除无效时间，再比较日历日期，避免 2 月 31 日被自动折算成 3 月。
+const isValidAccessionDate = (value) => {
+	if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+	const date = new Date(`${value}T00:00:00Z`);
+	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+const invalidAccessionDate = {
+	code: 'date_format', tab: 'basic', field: 'accession_date',
+	message: '请填写真实有效的入藏日期，例如 2001-02-03。',
+};
+
 const getPublicationIssues = async (
 	record,
 	commonFields,
@@ -1307,6 +1318,8 @@ const getPublicationIssues = async (
 		const value = record?.core?.[field.field_code];
 		if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) {
 			add(`required_${field.field_code}`, 'basic', `${field.name}尚未填写。`, field.field_code);
+		} else if (field.field_code === 'accession_date' && !isValidAccessionDate(value)) {
+			issues.push(invalidAccessionDate);
 		}
 	}
 	if (collectionCodeRules && codeDictionary) {
@@ -1315,7 +1328,7 @@ const getPublicationIssues = async (
 	if (record?.core?.object_type === 'CRD') {
 		const redactionStatus = record?.metadata?.dimensions?.CD21?.redaction_status;
 		if (!['RD-CLEAR', 'RD-MASK', 'RD-PART'].includes(redactionStatus)) {
-			add('card_redaction_status', 'privacy', '旧卡片发布前必须完成隐私检查，并选择“无需遮盖”“已遮盖”或“部分遮盖”。', 'redaction_status');
+			add('card_redaction_status', 'specific', '旧卡片发布前必须完成隐私检查，并选择“无需遮盖”“已遮盖”或“部分遮盖”。', 'redaction_status');
 		}
 	}
 	const paths = record?.core?.publication_file_path ?? [];
@@ -1727,7 +1740,6 @@ const assertSafeRecord = (record) => {
 };
 
 const allocateItemId = async (accessionDate, objectType) => {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(accessionDate ?? '')) throw new Error('请先填写正确的入藏日期。');
 	if (!objectSchema[objectType]) throw new Error('请先选择正式的藏品类型。');
 	const prefix = `LJM-${accessionDate.replaceAll('-', '')}-${objectType}-`;
 	const [records, drafts] = await Promise.all([loadOfficialRecords(), loadDrafts()]);
@@ -1888,6 +1900,8 @@ const saveDraftUnlocked = async (payload, options = {}) => {
 	if (!record.core?.accession_date || !record.core?.object_type || !record.core?.title?.trim()) {
 		throw new Error('保存草稿前，请填写入藏日期、藏品类型和题名。');
 	}
+	// 新建和修改均在分配编号、写入图片之前核验。更正旧草稿的入藏日期不会改动已有永久编号。
+	if (!isValidAccessionDate(record.core.accession_date)) throw new PublicationValidationError([invalidAccessionDate]);
 	let itemId = record.core.item_id;
 	if (!itemId) itemId = await allocateItemId(record.core.accession_date, record.core.object_type);
 	throwIfOperationCancelled(signal);
@@ -2073,7 +2087,7 @@ const submissionToDraft = async (input, options = {}) => {
 	const manualResult=draft=>({item_id:draft.record.core.item_id,write_revision:draft.write_revision,page_map:draft.manual_submission.pages.map(p=>({attachment_ref:p.attachment_ref,printed_label:p.printed_label}))});
 	if(previous){if(!input.manual_submission)return previous.record.core.item_id;if(previous.manual_submission?.digest!==input.manual_submission.digest||previous.manual_submission?.submitted_revision!==input.manual_submission.submitted_revision||input.onReserved&&(previous.manual_submission.operation_id!==input.manual_submission.operation_id||previous.manual_submission.step_id!==input.manual_submission.step_id))throw new RequestError('已有该投稿的档案草稿，来源版本或操作不同，已停止覆盖。',409);return manualResult(previous);}
 	if (!objectSchema[input.object_type]) throw new RequestError('请选择正式的藏品类型。');
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(input.accession_date ?? '') || new Date(input.accession_date).toISOString().slice(0, 10) !== input.accession_date) throw new RequestError('请填写有效的实际接收或获得日期。');
+	if (!isValidAccessionDate(input.accession_date)) throw new RequestError('请填写有效的实际接收或获得日期。');
 	const draft = await saveDraft({
 		isNew: true, sourceSubmissionId: input.id, confirmedPublicationCopies: true, images: input.images,...(input.manual_submission?{manualSubmission:input.manual_submission}:{}),
 		record: {

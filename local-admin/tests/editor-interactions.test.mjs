@@ -130,7 +130,9 @@ test('字段提示隐藏内部维度编号并去除重复操作说明', async ()
 	// 每个字段只显示一条简短提示：错误优先，不与普通帮助同时堆叠。
 	assert.match(script, /const briefFieldHelpOverrides = new Map/);
 	assert.match(script, /const briefFieldError = \(messages\) =>/);
-	assert.match(script, /const notes = fieldIssues\.length[\s\S]{0,500}: help\.text/);
+	assert.match(script, /const notes = albumState[\s\S]{0,500}: help\.text/);
+	assert.match(styles, /\.form-field\.is-invalid \.field-notes > \.field-error:not\(:empty\) ~ \* \{\s*display: none;/);
+	assert.match(script, /row\.querySelector\('\.field-error'\)\.textContent = message/);
 	assert.doesNotMatch(script, /escapeHtml\(fieldIssues\.join\('；'\)\)/);
 	// 普通表单不再展示英文内部字段名，错误时也不再把整段字段标题染红。
 	assert.doesNotMatch(script, /fieldVisibilityBadge\(scope, fieldCode\)\}<small>/);
