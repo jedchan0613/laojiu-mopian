@@ -22,6 +22,7 @@ import { filterApprovedMetadataIssues } from '../shared/publication-metadata-app
 import { getDecade } from '../shared/archive-reference.mjs';
 import { getHomepageCover, remapHomepageCover } from '../shared/homepage-cover.mjs';
 import { validateHomepageCoverRequest, resolveDraftHomepageCover } from './homepage-cover.mjs';
+import { DEFAULT_HOMEPAGE_CURATED, normalizeHomepageCurated, validateHomepageCuratedAgainstRecords } from './homepage-curated.mjs';
 import { createWriteCoordinator, acquireWriteLease, atomicWrite, recordRevision, WriteSafetyError } from './write-coordinator.mjs';
 import { createPublicationReviews } from './publication-review.mjs';
 import { createMergePlanner } from './archive-merge-plans.mjs';
@@ -104,6 +105,8 @@ const standardsDirectory = path.join(siteDirectory, 'src', 'data', 'standards');
 const siteArchiveDirectory = path.join(siteDirectory, 'public', 'archive');
 const siteResponsiveArchiveDirectory = path.join(siteDirectory, 'public', 'archive-responsive');
 const siteArchiveDataFile = path.join(siteDirectory, 'src', 'data', 'archive.ts');
+const siteHomepageCuratedFile = path.join(siteDirectory, 'src', 'data', 'homepage-curated.json');
+const adminHomepageCuratedFile = onlineMode ? path.join(adminDataRoot, 'homepage-curated.json') : siteHomepageCuratedFile;
 const siteTranslationDataFile = path.join(siteDirectory, 'src', 'data', 'archive-translations.json');
 const translationDirectory = path.join(adminDataRoot, 'translations');
 const operationDirectory = path.join(adminDataRoot, 'operations');
@@ -1490,6 +1493,7 @@ const loadBootstrap = async (standards) => {
 			...entry,
 			preview_url: `/api/recycle-image/${entry.item_id}/${entry.entry_id}`,
 		})),
+		homepageCurated: await readHomepageCurated(),
 		maintenance: { integrity: null },
 		paths: {
 			projectName: '老旧默片',
@@ -1500,12 +1504,34 @@ const loadBootstrap = async (standards) => {
 	};
 };
 
+const readHomepageCurated = async () => {
+	for (const candidate of [adminHomepageCuratedFile, siteHomepageCuratedFile]) {
+		try {
+			return normalizeHomepageCurated(await readJson(candidate));
+		} catch {
+			// 忽略不存在或损坏文件，回退到下一个来源。
+		}
+	}
+	return { ...DEFAULT_HOMEPAGE_CURATED, selectedItemIds: [...DEFAULT_HOMEPAGE_CURATED.selectedItemIds] };
+};
+
+const syncHomepageCuratedToSite = async () => {
+	if (adminHomepageCuratedFile === siteHomepageCuratedFile) return;
+	if (!(await pathExists(adminHomepageCuratedFile))) return;
+	const config = await readHomepageCurated();
+	await atomicWrite(siteHomepageCuratedFile, `${JSON.stringify(config, null, 2)}\n`);
+};
+
 const computeBootstrapSignature = async () => {
 	const signatures = ['manuals-capabilities:' + JSON.stringify(manualsCapabilities)];
 	const addFile = async (filePath, label) => {
 		const stat = await fs.stat(filePath).catch(() => null);
 		if (stat?.isFile()) signatures.push(`${label}:${stat.size}:${Math.floor(stat.mtimeMs)}`);
 	};
+	await addFile(adminHomepageCuratedFile, 'homepage-curated/admin');
+	if (siteHomepageCuratedFile !== adminHomepageCuratedFile) {
+		await addFile(siteHomepageCuratedFile, 'homepage-curated/site');
+	}
 	for (const [label, directory] of [['archive', archiveDataDirectory], ['draft', draftDirectory]]) {
 		const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
 		for (const entry of entries) {
@@ -2392,6 +2418,7 @@ const runSiteBuild = async (options = {}) => {
 	const { signal = null } = options;
 	throwIfOperationCancelled(signal);
 	if (!options.manualsStaged) await manualStore.sync();
+	await syncHomepageCuratedToSite();
 	// 每次档案更新后重新对照来源，只导出已审核且仍有效的英文；中文发布不会覆盖私有译文。
 	await generateSiteTranslationLayer();
 	const buildCommand = process.platform === 'win32'
@@ -2457,6 +2484,50 @@ const publishEnglishTranslation = async (itemId, payload, options = {}) => {
 			try { await runSiteBuild(); }
 			catch (rollbackError) { rollbackMessage = `；恢复后的构建未完成：${safeMessage(rollbackError)}`; }
 			const message = `译文发布未完成，已恢复上次正式译文版本：${safeMessage(error)}${rollbackMessage}`;
+			throw Object.assign(signal?.aborted ? new OperationCancelledError(message) : new RequestError(message), { safeToRetry: !rollbackMessage });
+		}
+		throw error;
+	} finally { publishInProgress = false; }
+};
+
+const saveHomepageCurated = async (payload, options = {}) => {
+	const { signal = null } = options;
+	if (publishInProgress) throw new RequestError('已有一项网站更新正在进行，请稍候。', 409);
+	const nextConfig = normalizeHomepageCurated(payload);
+	const officialRecords = await loadOfficialRecords();
+	validateHomepageCuratedAgainstRecords(nextConfig, officialRecords);
+	const nextContent = `${JSON.stringify(nextConfig, null, 2)}\n`;
+	const previousSite = await fs.readFile(siteHomepageCuratedFile).catch(() => null);
+	const previousAdmin = adminHomepageCuratedFile !== siteHomepageCuratedFile
+		? await fs.readFile(adminHomepageCuratedFile).catch(() => null)
+		: null;
+	publishInProgress = true;
+	let changed = false;
+	try {
+		throwIfOperationCancelled(signal);
+		await atomicWrite(adminHomepageCuratedFile, nextContent);
+		if (siteHomepageCuratedFile !== adminHomepageCuratedFile) {
+			await atomicWrite(siteHomepageCuratedFile, nextContent);
+		}
+		changed = true;
+		const buildOutput = await runSiteBuild({ signal });
+		throwIfOperationCancelled(signal);
+		const deployment = onlineMode ? await deployPublicRelease({ signal }) : null;
+		return { homepageCurated: nextConfig, buildOutput, deployment };
+	} catch (error) {
+		if (changed) {
+			let rollbackMessage = '';
+			try {
+				if (previousSite !== null) await atomicWrite(siteHomepageCuratedFile, previousSite);
+				if (adminHomepageCuratedFile !== siteHomepageCuratedFile) {
+					if (previousAdmin !== null) await atomicWrite(adminHomepageCuratedFile, previousAdmin);
+					else await fs.rm(adminHomepageCuratedFile, { force: true });
+				}
+				await runSiteBuild();
+			} catch (rollbackError) {
+				rollbackMessage = `；恢复后的构建未完成：${safeMessage(rollbackError)}`;
+			}
+			const message = `首页封面更新未完成，已恢复原设置：${safeMessage(error)}${rollbackMessage}`;
 			throw Object.assign(signal?.aborted ? new OperationCancelledError(message) : new RequestError(message), { safeToRetry: !rollbackMessage });
 		}
 		throw error;
@@ -3395,6 +3466,12 @@ const adminServer = http.createServer(async (request, response) => {
 			sendJson(response, 200, await runManagedOperation(request, kind, payload, context => callback(payload, context)));
 			return;
 		}
+		if (request.method === 'POST' && url.pathname === '/api/homepage-curated') {
+			requireSafeMutation(request);
+			const payload = await readRequestJson(request);
+			sendJson(response, 200, await runManagedOperation(request, 'homepage-curated', payload, context => saveHomepageCurated(payload, context), { target: 'homepage-curated', checkVersion: false }));
+			return;
+		}
 		if (request.method === 'POST' && url.pathname === '/api/stage-image') {
 			requireSafeImageMutation(request);
 			const metadata = Object.fromEntries(['content-type', 'content-length', 'x-ljm-file-name', 'x-ljm-file-sha256'].map(key => [key, request.headers[key] ?? '']));
@@ -3513,6 +3590,7 @@ if (process.argv.includes('--check-config')) {
 		writes.assertReady();
 		await manualStore.assertSettled();
 		await atomicWrite(siteArchiveDataFile, await generateSiteArchiveSource());
+		await syncHomepageCuratedToSite();
 		await generateSiteTranslationLayer();
 		await manualStore.sync();
 		console.log('网站档案数据已根据正式 JSON 重新生成。');

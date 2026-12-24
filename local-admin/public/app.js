@@ -214,6 +214,8 @@ const state = {
 	editSequence: 0, composing: false, lastInputAt: 0, lastAutoSaveAt: 0, saveOperationId: '',
 	mobileScreen: 'list', mobileListScroll: 0,
 	translation: { itemId: '', loading: false, data: null, draft: null, dirty: false, error: '', confirmed: new Set(), previewLocale: 'en', locale:'en' },
+	homepageCurated: { primaryItemId: 'LJM-20261018-PHO-001', selectedItemIds: ['LJM-20260909-ALB-001', 'LJM-20260910-LET-033'], maxSelections: 3 },
+	homepageDraft: { primaryItemId: 'LJM-20261018-PHO-001', selectedItemIds: ['LJM-20260909-ALB-001', 'LJM-20260910-LET-033'], maxSelections: 3, search: '', category: '' },
 	query: {
 		loaded: false, loading: false, error: '', records: [], generation: 0,
 	},
@@ -262,6 +264,7 @@ const elements = {
 	recordFiltersClear: document.querySelector('#record-filters-clear'),
 	recordQueryState: document.querySelector('#record-query-state'),
 	recordQueryRefresh: document.querySelector('#record-query-refresh'),
+	homepageBadge: document.querySelector('#homepage-badge'),
 	maintenanceBadge: document.querySelector('#maintenance-badge'),
 	recoveryBadge: document.querySelector('#recovery-badge'),
 	normalRecordsBadge: document.querySelector('#normal-records-badge'),
@@ -311,7 +314,7 @@ const syncMobileLayout = () => {
 	document.querySelector('#mobile-drafts-count').textContent = String(state.drafts.length);
 	document.querySelectorAll('[data-mobile-workspace]').forEach((button) => {
 		const active = button.dataset.mobileWorkspace === state.workspaceMode ||
-			(button.dataset.mobileWorkspace === 'more' && ['maintenance', 'recovery'].includes(state.workspaceMode));
+			(button.dataset.mobileWorkspace === 'more' && ['homepage', 'maintenance', 'recovery'].includes(state.workspaceMode));
 		if (active) button.setAttribute('aria-current', 'page');
 		else button.removeAttribute('aria-current');
 	});
@@ -1675,6 +1678,7 @@ const renderWorkspaceNavigation = () => {
 	const normalCount = state.records.filter((record) => !recordIsWithdrawn(record)).length;
 	const withdrawnCount = state.records.length - normalCount;
 	elements.recordsBadge.textContent = String(state.records.length);
+	if (elements.homepageBadge) elements.homepageBadge.textContent = homepageDraftDirty() ? '待保存' : '主图';
 	elements.maintenanceBadge.textContent = String(getMaintenanceOverview().attentionRecords);
 	elements.normalRecordsBadge.textContent = String(normalCount);
 	elements.withdrawnRecordsBadge.textContent = String(withdrawnCount);
@@ -1822,8 +1826,177 @@ const renderMaintenanceCenter = () => {
 	</div>`;
 };
 
+const isPublicHomepageRecord = (record) => {
+	const core = record?.core;
+	if (!core) return false;
+	return core.status === 'ACT'
+		&& core.visibility === 'G'
+		&& core.publication_eligibility === 'U3'
+		&& Array.isArray(core.publication_file_path)
+		&& core.publication_file_path.length > 0;
+};
+
+const homepageRecordThumb = (record) => {
+	const firstPath = record?.core?.publication_file_path?.[0] ?? '';
+	const filename = String(firstPath).split('/').pop();
+	if (!filename || !record?.core?.item_id) return '';
+	return `/api/image/${encodeURIComponent(record.core.item_id)}/${encodeURIComponent(filename)}?variant=thumb`;
+};
+
+const homepageDraftDirty = () => {
+	const saved = state.homepageCurated;
+	const draft = state.homepageDraft;
+	if (!saved || !draft) return false;
+	if (saved.primaryItemId !== draft.primaryItemId) return true;
+	if (Number(saved.maxSelections ?? 3) !== Number(draft.maxSelections ?? 3)) return true;
+	const savedList = saved.selectedItemIds ?? [];
+	const draftList = draft.selectedItemIds ?? [];
+	if (savedList.length !== draftList.length) return true;
+	return savedList.some((id, index) => id !== draftList[index]);
+};
+
+const syncHomepageDraftFromSaved = (force = false) => {
+	if (!force && homepageDraftDirty()) return;
+	state.homepageDraft = {
+		...state.homepageDraft,
+		primaryItemId: state.homepageCurated.primaryItemId,
+		selectedItemIds: [...(state.homepageCurated.selectedItemIds ?? [])],
+		maxSelections: Number(state.homepageCurated.maxSelections ?? 3),
+	};
+};
+
+const renderHomepageCenter = () => {
+	const candidates = state.records.filter(isPublicHomepageRecord);
+	const byId = new Map(candidates.map((record) => [record.core.item_id, record]));
+	const draft = state.homepageDraft;
+	const dirty = homepageDraftDirty();
+	const primaryRecord = byId.get(draft.primaryItemId);
+	const selectedRecords = draft.selectedItemIds.map((id) => ({ id, record: byId.get(id) }));
+	const keyword = (draft.search ?? '').trim().toLowerCase();
+	const categoryFilter = draft.category ?? '';
+	const categories = [...new Map(candidates
+		.map((record) => categoryForObjectType(record.core.object_type))
+		.filter(Boolean)
+		.map((cat) => [cat.slug, cat.label]))];
+	const filtered = candidates.filter((record) => {
+		if (categoryFilter && categoryForObjectType(record.core.object_type)?.slug !== categoryFilter) return false;
+		if (!keyword) return true;
+		const haystack = [
+			record.core.item_id,
+			record.core.title,
+			record.public_view?.summary,
+			record.core.date_display,
+			...(record.core.place ?? []),
+		].join(' ').toLowerCase();
+		return haystack.includes(keyword);
+	});
+	const heroCard = primaryRecord ? `<div class="homepage-hero-preview">
+		<div class="homepage-hero-thumb"><img loading="lazy" decoding="async" src="${escapeHtml(homepageRecordThumb(primaryRecord))}" alt="${escapeHtml(primaryRecord.core.title || primaryRecord.core.item_id)}" /></div>
+		<div class="homepage-hero-meta">
+			<div><span class="homepage-status-pill ${dirty ? 'is-dirty' : ''}">${dirty ? '有未发布修改' : '当前线上生效'}</span></div>
+			<h4>${escapeHtml(primaryRecord.core.title || '未命名藏品')}</h4>
+			<small>${escapeHtml(primaryRecord.core.item_id)} · ${escapeHtml(categoryForObjectType(primaryRecord.core.object_type)?.label ?? primaryRecord.core.object_type)} · ${escapeHtml(primaryRecord.core.date_display || '年代未详')}</small>
+			<p>${escapeHtml((primaryRecord.public_view?.summary || '').slice(0, 110) || '将使用该档案第一张公开主图作为首页首屏主封面。')}</p>
+		</div>
+	</div>` : `<div class="empty-state">当前配置的主封面（${escapeHtml(draft.primaryItemId || '未设置')}）不在已公开档案中，请在下方重新挑选一件。</div>`;
+	const selectionRows = selectedRecords.length ? selectedRecords.map(({ id, record }, index) => `<div class="homepage-selection-row">
+		${record ? `<img loading="lazy" decoding="async" src="${escapeHtml(homepageRecordThumb(record))}" alt="${escapeHtml(record.core.title || id)}" />` : '<div style="width:72px;height:54px;border-radius:7px;background:#f1f5f9;"></div>'}
+		<div class="homepage-selection-info">
+			<strong>#${index + 1} · ${escapeHtml(record?.core?.title || '未找到已公开档案')}</strong>
+			<small>${escapeHtml(id)}${record ? ` · ${escapeHtml(categoryForObjectType(record.core.object_type)?.label ?? record.core.object_type)}` : ' · 不可用，建议移出'}</small>
+		</div>
+		<div class="homepage-selection-controls">
+			<button class="small-button" data-homepage-action="move-up" data-item-id="${escapeHtml(id)}" type="button" ${index === 0 ? 'disabled' : ''}>上移</button>
+			<button class="small-button" data-homepage-action="move-down" data-item-id="${escapeHtml(id)}" type="button" ${index === selectedRecords.length - 1 ? 'disabled' : ''}>下移</button>
+			<button class="small-button is-danger" data-homepage-action="remove-selected" data-item-id="${escapeHtml(id)}" type="button">移出</button>
+		</div>
+	</div>`).join('') : '<div class="empty-state">尚未手动指定首页精选，公开网站会自动挑选其余已公开相册或专题补齐。</div>';
+	const candidateCards = filtered.length ? filtered.map((record) => {
+		const itemId = record.core.item_id;
+		const isPrimary = draft.primaryItemId === itemId;
+		const selectedIndex = draft.selectedItemIds.indexOf(itemId);
+		const isSelected = selectedIndex >= 0;
+		const categoryLabel = categoryForObjectType(record.core.object_type)?.label ?? record.core.object_type;
+		return `<article class="homepage-candidate-card ${isPrimary ? 'is-primary' : isSelected ? 'is-selected' : ''}">
+			<div class="homepage-candidate-thumb">
+				<img loading="lazy" decoding="async" src="${escapeHtml(homepageRecordThumb(record))}" alt="${escapeHtml(record.core.title || itemId)}" />
+				${isPrimary ? '<span class="homepage-candidate-badge">首页主封面</span>' : isSelected ? `<span class="homepage-candidate-badge is-secondary">精选 #${selectedIndex + 1}</span>` : ''}
+			</div>
+			<div class="homepage-candidate-body">
+				<div>
+					<h4>${escapeHtml(record.core.title || '未命名藏品')}</h4>
+					<small>${escapeHtml(itemId)} · ${escapeHtml(categoryLabel)}</small>
+				</div>
+				<div class="homepage-candidate-actions">
+					<button class="small-button ${isPrimary ? 'is-active' : ''}" data-homepage-action="set-primary" data-item-id="${escapeHtml(itemId)}" type="button" ${isPrimary ? 'disabled' : ''}>${isPrimary ? '当前主封面' : '设为主封面'}</button>
+					<button class="small-button ${isSelected ? 'is-active' : ''}" data-homepage-action="toggle-selected" data-item-id="${escapeHtml(itemId)}" type="button" ${isPrimary ? 'disabled title="已作为主封面展示"' : ''}>${isSelected ? '移出精选' : '加入精选'}</button>
+				</div>
+			</div>
+		</article>`;
+	}).join('') : '<div class="empty-state">没有匹配的已公开档案，换个关键词或分类试试。</div>';
+	return `<div class="homepage-center">
+		<section class="homepage-panel" aria-labelledby="homepage-hero-heading">
+			<div class="homepage-panel-head">
+				<div><h3 id="homepage-hero-heading">首页主封面</h3><p>选择一件已公开且带主图的档案作为网站首屏主封面。保存后会自动重新生成公开网站${state.adminMode === 'online' ? '并切换上线' : ''}。</p></div>
+				<div class="homepage-action-bar">
+					<button class="quiet-button" data-homepage-action="reset" type="button" ${dirty ? '' : 'disabled'}>还原当前设置</button>
+					<button class="publish-button" data-homepage-action="save" type="button" ${dirty && primaryRecord ? '' : 'disabled'}>保存并更新网站首页</button>
+				</div>
+			</div>
+			${heroCard}
+		</section>
+		<section class="homepage-panel" aria-labelledby="homepage-selections-heading">
+			<div class="homepage-selection-header">
+				<div><h3 id="homepage-selections-heading" style="margin:0;font-size:1rem;color:#1e293b;">首页精选列表</h3><p style="margin:0.25rem 0 0;font-size:0.82rem;color:#64748b;">优先展示你指定的相册或专题；不足数量时会自动补足。</p></div>
+				<label>首页精选最多展示
+					<select data-homepage-max aria-label="首页精选最多展示数量">
+						${[2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${Number(draft.maxSelections) === n ? 'selected' : ''}>${n} 条</option>`).join('')}
+					</select>
+				</label>
+			</div>
+			<div class="homepage-selection-list">${selectionRows}</div>
+		</section>
+		<section class="homepage-panel" aria-labelledby="homepage-picker-heading">
+			<div class="homepage-panel-head">
+				<div><h3 id="homepage-picker-heading">从已公开档案中挑选</h3><p>仅列出已正式公开且包含发布图片的档案，点击卡片按钮即可切换主封面或加入精选。</p></div>
+			</div>
+			<div class="homepage-picker-toolbar">
+				<input type="search" data-homepage-search value="${escapeHtml(draft.search ?? '')}" placeholder="搜索编号、题名、地点或简介…" aria-label="搜索可选封面档案" />
+				<select data-homepage-category aria-label="按分类筛选可选封面档案">
+					<option value="">全部分类</option>
+					${categories.map(([slug, label]) => `<option value="${escapeHtml(slug)}" ${categoryFilter === slug ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
+				</select>
+				<span class="homepage-picker-count">共 ${filtered.length} / ${candidates.length} 件可选</span>
+			</div>
+			<div class="homepage-candidate-grid">${candidateCards}</div>
+		</section>
+	</div>`;
+};
+
+const saveHomepageCuratedConfig = async () => {
+	const payload = {
+		primaryItemId: state.homepageDraft.primaryItemId,
+		selectedItemIds: [...state.homepageDraft.selectedItemIds],
+		maxSelections: Number(state.homepageDraft.maxSelections ?? 3),
+	};
+	setBusy(true, '正在更新首页封面并重新生成网站…', state.adminMode === 'online' ? '构建通过后将自动切换公开网站，请稍候' : '正在构建本地公开页面，请稍候');
+	try {
+		const result = await apiPost('/api/homepage-curated', payload);
+		if (result.homepageCurated) state.homepageCurated = result.homepageCurated;
+		syncHomepageDraftFromSaved(true);
+		renderWorkspaceNavigation();
+		renderWorkspaceCenter();
+		showToast(state.adminMode === 'online' ? '首页封面已更新并正式上线。' : '首页封面已更新并完成本地网站重建。');
+	} catch (error) {
+		showToast(error.message || '更新首页封面失败。', true);
+	} finally {
+		setBusy(false);
+	}
+};
+
 const renderWorkspaceCenter = () => {
-	if (state.workspaceMode === 'maintenance') elements.editorSurface.innerHTML = renderMaintenanceCenter();
+	if (state.workspaceMode === 'homepage') elements.editorSurface.innerHTML = renderHomepageCenter();
+	else if (state.workspaceMode === 'maintenance') elements.editorSurface.innerHTML = renderMaintenanceCenter();
 	else if (state.workspaceMode === 'drafts') elements.editorSurface.innerHTML = renderDraftCenter();
 	else if (state.workspaceMode === 'recovery') elements.editorSurface.innerHTML = renderRecoveryCenter();
 };
@@ -1850,7 +2023,7 @@ const loadIntegrityReport = async ({ notify = false } = {}) => {
 };
 
 const setWorkspaceMode = (mode) => {
-	if (!['records', 'maintenance', 'drafts', 'recovery'].includes(mode)) return;
+	if (!['records', 'homepage', 'maintenance', 'drafts', 'recovery'].includes(mode)) return;
 	const previousMode = state.workspaceMode;
 	state.workspaceMode = mode;
 	if (mode === 'records' && isMobileLayout()) state.mobileScreen = 'list';
@@ -1922,6 +2095,7 @@ const updateHeader = () => {
 	refreshAlbumRelationState();
 	refreshAlbumBrowserActions();
 	const centerTitles = {
+		homepage: ['首页封面与精选', '可视化选择公开首页主封面与精选档案'],
 		maintenance: ['维护概览', '质量待办与只读完整性巡检'],
 		drafts: ['草稿中心', `${state.drafts.length} 份尚未正式发布的草稿`],
 		recovery: ['历史与回收', `${state.history.length} 份历史版本 · ${state.recycleBin.length} 张回收图片`],
@@ -5060,6 +5234,10 @@ const loadBootstrap = async (selectedId = state.activeId, options = {}) => {
 	state.drafts = data.drafts ?? [];
 	state.history = data.history ?? [];
 	state.recycleBin = data.recycle_bin ?? [];
+	if (data.homepageCurated) {
+		state.homepageCurated = data.homepageCurated;
+		syncHomepageDraftFromSaved(false);
+	}
 	state.integrityReport = data.maintenance?.integrity ?? null;
 	state.adminMode = data.paths?.adminMode ?? 'local';
 	if (elements.adminAccessNotice) {
@@ -5535,6 +5713,18 @@ elements.editorSurface.addEventListener('toggle', (event) => {
 }, true);
 
 elements.editorSurface.addEventListener('input', (event) => {
+	if (event.target?.matches?.('[data-homepage-search]')) {
+		const selectionStart = event.target.selectionStart;
+		const selectionEnd = event.target.selectionEnd;
+		state.homepageDraft.search = event.target.value;
+		renderWorkspaceCenter();
+		const nextInput = elements.editorSurface.querySelector('[data-homepage-search]');
+		if (nextInput) {
+			nextInput.focus();
+			if (selectionStart !== null && selectionEnd !== null) nextInput.setSelectionRange(selectionStart, selectionEnd);
+		}
+		return;
+	}
 	if (event.target?.dataset?.mask === 'date') {
 		formatDateMaskInput(event.target);
 	}
@@ -5568,6 +5758,19 @@ elements.editorSurface.addEventListener('focusin', prepareImagePositions);
 
 elements.editorSurface.addEventListener('change', async (event) => {
 	const control = event.target;
+	if (control.matches('[data-homepage-category]')) {
+		state.homepageDraft.category = control.value;
+		renderWorkspaceCenter();
+		return;
+	}
+	if (control.matches('[data-homepage-max]')) {
+		const max = Math.min(6, Math.max(1, Number.parseInt(control.value, 10) || 3));
+		state.homepageDraft.maxSelections = max;
+		state.homepageDraft.selectedItemIds = state.homepageDraft.selectedItemIds.slice(0, max);
+		renderWorkspaceNavigation();
+		renderWorkspaceCenter();
+		return;
+	}
 	if (control.matches('[data-image-position]')) {
 		const position = Number(control.value);
 		control.value = '';
@@ -5709,6 +5912,61 @@ elements.editorSurface.addEventListener('click', async (event) => {
 			} catch {
 				showToast('浏览器未允许自动复制，请手工复制永久编号。', true);
 			}
+			return;
+		}
+	}
+	const homepageButton = event.target.closest('[data-homepage-action]');
+	if (homepageButton) {
+		const { homepageAction: action, itemId } = homepageButton.dataset;
+		if (action === 'set-primary' && itemId) {
+			state.homepageDraft.primaryItemId = itemId;
+			state.homepageDraft.selectedItemIds = state.homepageDraft.selectedItemIds.filter((id) => id !== itemId);
+			renderWorkspaceNavigation();
+			renderWorkspaceCenter();
+			return;
+		}
+		if (action === 'toggle-selected' && itemId) {
+			const list = state.homepageDraft.selectedItemIds;
+			if (list.includes(itemId)) {
+				state.homepageDraft.selectedItemIds = list.filter((id) => id !== itemId);
+			} else {
+				const max = Number(state.homepageDraft.maxSelections ?? 3);
+				if (list.length >= max) {
+					showToast(`首页精选最多选择 ${max} 条，请先移出一条或调大展示数量。`, true);
+					return;
+				}
+				state.homepageDraft.selectedItemIds = [...list, itemId];
+			}
+			renderWorkspaceNavigation();
+			renderWorkspaceCenter();
+			return;
+		}
+		if ((action === 'move-up' || action === 'move-down') && itemId) {
+			const list = [...state.homepageDraft.selectedItemIds];
+			const index = list.indexOf(itemId);
+			const swap = action === 'move-up' ? index - 1 : index + 1;
+			if (index >= 0 && swap >= 0 && swap < list.length) {
+				[list[index], list[swap]] = [list[swap], list[index]];
+				state.homepageDraft.selectedItemIds = list;
+				renderWorkspaceNavigation();
+				renderWorkspaceCenter();
+			}
+			return;
+		}
+		if (action === 'remove-selected' && itemId) {
+			state.homepageDraft.selectedItemIds = state.homepageDraft.selectedItemIds.filter((id) => id !== itemId);
+			renderWorkspaceNavigation();
+			renderWorkspaceCenter();
+			return;
+		}
+		if (action === 'reset') {
+			syncHomepageDraftFromSaved(true);
+			renderWorkspaceNavigation();
+			renderWorkspaceCenter();
+			return;
+		}
+		if (action === 'save') {
+			await saveHomepageCuratedConfig();
 			return;
 		}
 	}

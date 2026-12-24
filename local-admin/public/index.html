@@ -44,6 +44,10 @@
 							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM8 5v15M8 9h12M8 14h12" /></svg>
 							<span>档案管理</span><small id="records-badge">0</small>
 						</button>
+						<button class="desk-nav-button" data-workspace="homepage" type="button">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 15l4.5-4.5 4 4 3-3L21 17M8.5 10a1.5 1.5 0 1 0 0-.01" /></svg>
+							<span>首页封面</span><small id="homepage-badge">主图</small>
+						</button>
 						<a class="desk-nav-button" id="merge-planner-link" href="/admin/merge.html" hidden>
 							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h6v6H3zM3 14h6v6H3zM9 7h6v10H9M15 12h6M18 9l3 3-3 3" /></svg>
 							<span>两件合并方案</span><small>方案</small>
@@ -285,6 +289,7 @@
 		<dialog class="action-dialog mobile-more-dialog" id="mobile-more-dialog" aria-labelledby="mobile-more-title">
 			<div class="action-dialog-card">
 				<div class="mobile-more-heading"><h2 id="mobile-more-title">更多管理入口</h2><button class="quiet-button" id="mobile-more-close" type="button">关闭</button></div>
+				<button class="quiet-button" data-mobile-target="homepage" type="button">首页封面</button>
 				<button class="quiet-button" data-mobile-target="maintenance" type="button">维护概览</button>
 				<button class="quiet-button" data-mobile-target="recovery" type="button">历史与回收</button>
 				<a class="quiet-button" id="mobile-merge-planner-link" href="/admin/merge.html" hidden>两件合并方案</a>
