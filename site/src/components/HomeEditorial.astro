@@ -7,6 +7,7 @@ import type { AlbumBrowseView } from '../data/album-browse';
 import type { createArchiveRecordView } from '../data/archive-view';
 import { getResponsiveImage } from '../data/responsive-images';
 import { homepageEditorialCopy } from '../data/homepage-editorial-copy';
+import { resolveHomepageCuration } from '../data/homepage-curated';
 
 type RecordView = ReturnType<typeof createArchiveRecordView>;
 interface Props {
@@ -17,14 +18,12 @@ interface Props {
 }
 const { locale, albums, records, categories } = Astro.props;
 const copy = homepageEditorialCopy[locale];
-// 只在已公开的分组中定位专题；旧资料还未拆成相册时，仍可打开原来的七图档案。
-const dalianPhotoId = 'LJM-20261018-PHO-001';
-const dalianAlbum = albums.find(album => album.memberIds.includes(dalianPhotoId));
-const dalianRecord = records.find(record => record.id === dalianPhotoId && record.images[0]);
-const primaryAlbum = dalianAlbum ?? (!dalianRecord ? albums.find(album => album.coverPath) : undefined);
-const primaryRecord = dalianRecord
-  ?? records.find(record => record.images[0]);
-const isDalian = Boolean(dalianAlbum || (!primaryAlbum && primaryRecord?.id === dalianPhotoId));
+const {
+  primaryAlbum,
+  primaryRecord,
+  isPrimaryConfigured: isDalian,
+  selections,
+} = resolveHomepageCuration(albums, records);
 const primarySource = primaryAlbum?.coverPath ?? primaryRecord?.images[0];
 const primaryImage = primarySource ? getResponsiveImage(primarySource) : undefined;
 const primaryHref = primaryAlbum?.href ?? (primaryRecord ? `/archive/${primaryRecord.id}/` : '/archive/');
@@ -33,16 +32,6 @@ const primaryDescription = isDalian ? copy.heroDescription
   : primaryAlbum?.description.split(/\n/)[0] || primaryRecord?.description.split(/\n/)[0] || copy.fallbackDescription;
 const imageDescription = primaryAlbum?.coverDescription ?? primaryRecord?.imageDescriptions[0] ?? primaryTitle;
 const photoCount = primaryAlbum?.photoCount || primaryAlbum?.albumImageCount || primaryRecord?.images.length || 0;
-
-// 固定主推之外兼顾相册和通信；已下线或没有图片的专题不参与选读。
-const remainingAlbums = albums.filter(album => album.href !== primaryAlbum?.href && album.coverPath);
-const familyAlbum = remainingAlbums.find(album => album.memberIds.includes('LJM-20260909-ALB-001'))
-  ?? remainingAlbums.find(album => !album.isCorrespondence);
-const phoneTopic = remainingAlbums.find(album => album.memberIds.includes('LJM-20260910-LET-033'))
-  ?? remainingAlbums.find(album => album.isCorrespondence);
-const selections = [...new Map([familyAlbum, phoneTopic, ...remainingAlbums]
-  .filter((album): album is AlbumBrowseView => Boolean(album))
-  .map(album => [album.href, album])).values()].slice(0, 3);
 // 首页只摘读第一句，完整说明与出处留在相册内。用语言分句保留标点和缩写。
 const sentences = new Intl.Segmenter(locale, { granularity: 'sentence' });
 const introduction = (description: string) => {

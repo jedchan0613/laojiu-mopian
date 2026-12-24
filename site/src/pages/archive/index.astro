@@ -18,6 +18,7 @@ import { getResponsiveImage } from '../../data/responsive-images';
 import { serializeHtmlJson } from '../../../../shared/html-json.mjs';
 import {groupArchiveMatches} from '../../data/archive-browse.mjs';
 import {archiveSearchUrl} from '../../data/archive-search-index';
+import {archiveCardsUrlForLocale} from '../../data/archive-cards-index';
 import { getDecadeOptions, getArchiveTypeOrder } from '../../../../shared/archive-reference.mjs';
 import { createArchivePlaceFacets, isBrowseableArchivePlace, normalizeArchivePlace } from '../../../../shared/archive-place-filters.mjs';
 
@@ -99,10 +100,7 @@ const searchIndexJson = serializeHtmlJson(
   {url:archiveSearchUrl},
 );
 const initialFullIds=new Set(groupArchiveMatches(publishedEntries.map(({view})=>({id:view.id,albumKey:albumKeyByItemId.get(view.id)}))).slice(0,12).filter(group=>group.kind==='item').map(group=>group.key));
-const cardDataJson=serializeHtmlJson(Object.fromEntries(publishedEntries.map(({view,coverImage})=>[view.id,{
- description:view.description,date:view.dateDisplay,place:view.placeDisplay,tags:filterDisplayTags(view.tags,view.placeDisplay,view.placeFilters),
- image:coverImage?{...coverImage,alt:view.imageDescriptions[0]}:undefined,
-}])));
+const cardDataJson=serializeHtmlJson({url:archiveCardsUrlForLocale(locale)});
 ---
 
 <BaseLayout
@@ -377,7 +375,25 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   const albumCards = new Map(Array.from(document.querySelectorAll<HTMLElement>('[data-archive-album-card]'))
     .map((entry) => [entry.dataset.archiveAlbumCard!, entry]));
   const entriesById = new Map(archiveEntries.map((entry) => [entry.dataset.archiveId!, entry]));
-  const cardData=JSON.parse(document.querySelector('#archive-card-data')?.textContent??'{}') as Record<string,ArchiveCardData>;
+  const cardDataSource = JSON.parse(document.querySelector('#archive-card-data')?.textContent ?? '{}') as { url?: string } & Record<string, ArchiveCardData>;
+  let cardData: Record<string, ArchiveCardData> = typeof cardDataSource.url === 'string' ? {} : cardDataSource;
+  let cardDataPromise: Promise<Record<string, ArchiveCardData>> | null = null;
+  const ensureCardData = () => {
+    if (typeof cardDataSource.url !== 'string') return Promise.resolve(cardData);
+    if (!cardDataPromise) {
+      cardDataPromise = fetch(cardDataSource.url)
+        .then((response) => (response.ok ? response.json() : {}))
+        .then((loaded: Record<string, ArchiveCardData>) => {
+          cardData = loaded && typeof loaded === 'object' ? loaded : {};
+          return cardData;
+        })
+        .catch(() => {
+          cardDataPromise = null;
+          return cardData;
+        });
+    }
+    return cardDataPromise;
+  };
   const viewModeLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-archive-view]'));
   let viewMode = 'grouped';
   const highlightOriginalText = new WeakMap<HTMLElement, string>();
@@ -723,10 +739,25 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     const endIndex = Math.min(startIndex + pageSize, matchingEntries.length);
     const visible = matchingEntries.slice(startIndex, endIndex);
     const visibleSet = new Set(visible);
+    let needsRemoteCardData = false;
     for (const entry of archiveEntries) {
       const show = visibleSet.has(entry);
       if (entry.hidden === show) entry.hidden = !show;
-      if (show || entry.dataset.cardExpanded) showArchiveCard(entry, cardData[entry.dataset.archiveId ?? ''], show);
+      const itemId = entry.dataset.archiveId ?? '';
+      if (show && entry.dataset.cardExpanded !== 'true' && !cardData[itemId]) {
+        needsRemoteCardData = true;
+      } else if (show || entry.dataset.cardExpanded) {
+        showArchiveCard(entry, cardData[itemId], show);
+      }
+    }
+    if (needsRemoteCardData) {
+      void ensureCardData().then((loaded) => {
+        for (const entry of visible) {
+          if (entry.hidden || entry.dataset.cardExpanded === 'true') continue;
+          const itemId = entry.dataset.archiveId ?? '';
+          if (loaded[itemId]) showArchiveCard(entry, loaded[itemId], true);
+        }
+      });
     }
     for (const album of albumCards.values()) album.hidden = !visibleSet.has(album);
     archiveList?.append(...visible);

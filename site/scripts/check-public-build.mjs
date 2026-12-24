@@ -94,7 +94,13 @@ const brandFontPoints = await readCompleteFontCoverage(
 	pointsInRanges(brandFontRanges),
 	check,
 );
-check(baseLayoutSource.includes("import '../assets/fonts/complete/complete.css'"), '完整字库没有接入公开页面。');
+const zhCnSerifStyles = await readFile(join(siteRoot, 'src', 'assets', 'fonts', 'zh-cn-serif.css'), 'utf8');
+check(
+	baseLayoutSource.includes("zh-cn-serif.css?url") &&
+		zhCnSerifStyles.includes("./complete/complete.css") &&
+		zhCnSerifStyles.includes("./brand-subsets.css"),
+	'完整字库没有接入公开页面。',
+);
 const brandFontHasGlyph = (character) => brandFontPoints.has(character.codePointAt(0));
 // 部署使用服务器正式档案，不应因本地样例较少而缩减既有字库覆盖。
 const originalBrandFont = fontace(await readFile(join(siteRoot, 'src', 'assets', 'fonts', 'noto-serif-sc-brand.woff2')));

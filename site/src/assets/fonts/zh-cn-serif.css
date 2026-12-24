@@ -1,0 +1,3 @@
+/* 仅在简体中文页面按需加载的宋体分片样式，避免非简体中文页面下载约 87 KB 无用规则。 */
+@import './brand-subsets.css';
+@import './complete/complete.css';

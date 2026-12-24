@@ -10,8 +10,7 @@ import ContactWidget from '../components/ContactWidget.astro';
 import SocialLinks from '../components/SocialLinks.astro';
 import ManualLibraryLink from '../components/ManualLibraryLink.astro';
 import brandFont from '../assets/fonts/noto-serif-sc-base.woff2?url';
-import '../assets/fonts/brand-subsets.css';
-import '../assets/fonts/complete/complete.css';
+import zhCnSerifCssUrl from '../assets/fonts/zh-cn-serif.css?url';
 
 interface Props {
  homepageStyle?: 'editorial';
@@ -68,7 +67,9 @@ const serializedStructuredData = structuredData
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href={localizePath("/favicon.svg?v=3", locale)} />
+		{!errorPage && <link rel="alternate" type="application/rss+xml" title={t('老旧默片', locale)} href="/rss.xml" />}
 		{locale === 'zh-CN' && <link rel="preload" href={brandFont} as="font" type="font/woff2" crossorigin />}
+		{locale === 'zh-CN' && <link rel="stylesheet" href={zhCnSerifCssUrl} />}
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="generator" content={Astro.generator} />
 		<meta name="description" content={description} />

@@ -10,6 +10,7 @@ import { archiveCategories, getArchiveCategorySlug } from '../data/archive-categ
 import { createArchiveRecordView } from '../data/archive-view';
 import { createAlbumBrowseViews } from '../data/album-browse';
 import { getResponsiveImage } from '../data/responsive-images';
+import { resolveHomepageCuration } from '../data/homepage-curated';
 
 const locale = getLocale(Astro.url.pathname);
 const publishedItems = discoverableArchiveItems;
@@ -19,11 +20,7 @@ const categoryEntries = archiveCategories.map(category => ({
   ...category,
   count: publishedItems.filter(item => getArchiveCategorySlug(item.core.object_type) === category.slug).length,
 }));
-const dalianRecord = publishedViews.find(view => view.id === 'LJM-20261018-PHO-001' && view.images[0]);
-const primaryAlbum = albums.find(album => album.memberIds.includes('LJM-20261018-PHO-001'))
-  ?? (!dalianRecord ? albums.find(album => album.coverPath) : undefined);
-const primaryRecord = dalianRecord
-  ?? publishedViews.find(view => view.images[0]);
+const { primaryAlbum, primaryRecord } = resolveHomepageCuration(albums, publishedViews);
 const shareSource = primaryAlbum?.coverPath ?? primaryRecord?.images[0];
 const shareImage = shareSource ? getResponsiveImage(shareSource).src : undefined;
 const randomRecordIds = publishedViews.map(view => view.id);
