@@ -1,0 +1,38 @@
+[Unit]
+Description=Verify completed Lao Jiu Mo Pian publications and remove duplicate build files
+After=network-online.target
+ConditionPathExists=/var/lib/laojiumopian-postpublish/state.json
+
+[Service]
+Type=oneshot
+User=ljmadmin
+Group=ljmadmin
+SupplementaryGroups=ljmpublish
+UMask=0077
+StateDirectory=laojiumopian-postpublish
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -IB /usr/local/libexec/laojiumopian-postpublish.py run
+TimeoutStartSec=20min
+Nice=15
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+CPUQuota=35%
+MemoryHigh=192M
+MemoryMax=320M
+TasksMax=48
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+ReadWritePaths=/srv/laojiumopian-admin/data/merges /srv/laojiumopian-admin/build-work /srv/laojiumopian/releases
+ReadOnlyPaths=/srv/laojiumopian/releases/live
+InaccessiblePaths=-/srv/laojiumopian-admin/data/accounts -/srv/laojiumopian-admin/data/submissions -/srv/laojiumopian-admin/github-deploy

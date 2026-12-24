@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for completed Lao Jiu Mo Pian releases
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=10s
+Unit=laojiumopian-postpublish.service
+
+[Install]
+WantedBy=timers.target
