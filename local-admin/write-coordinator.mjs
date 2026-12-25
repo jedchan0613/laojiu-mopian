@@ -99,7 +99,7 @@ export const acquireWriteLease = async (directory) => {
 
 // 目标只允许引用编号；全文、文件内容、完整路径、邮件或身份凭证不能成为持久目标。
 const validReference = (value) => typeof value === 'string' && (
-  ['new', 'upload'].includes(value) || itemPattern.test(value)
+  ['new', 'upload', 'homepage-curated'].includes(value) || itemPattern.test(value)
   || /^LJM-\d{8}-[A-Z]{3}-\d{3}:(?:en|th|ja|ko|zh-Hant)$/.test(value)
   || /^TG-[A-F0-9]{24}$/.test(value)
 );
