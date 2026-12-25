@@ -9,9 +9,9 @@ import {
 const makeRecord = (id, overrides = {}) => ({
 	core: {
 		item_id: id,
-		status: 'ACT',
-		visibility: 'G',
-		publication_eligibility: 'U3',
+		record_status: 'ACT',
+		privacy_level: 'G',
+		use_status: 'U3',
 		publication_file_path: [`/archive/${id}/01.jpg`],
 		...overrides,
 	},
@@ -48,7 +48,7 @@ test('validateHomepageCuratedAgainstRecords 仅允许已公开且有图的档案
 	const records = [
 		makeRecord('LJM-20261018-PHO-001'),
 		makeRecord('LJM-20260909-ALB-001'),
-		makeRecord('LJM-20260910-LET-033', { status: 'WDR' }),
+		makeRecord('LJM-20260910-LET-033', { record_status: 'WDR' }),
 		makeRecord('LJM-20260911-PHO-002', { publication_file_path: [] }),
 	];
 	assert.equal(isPublicHomepageCandidate(records[0]), true);

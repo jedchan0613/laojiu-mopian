@@ -1829,15 +1829,16 @@ const renderMaintenanceCenter = () => {
 const isPublicHomepageRecord = (record) => {
 	const core = record?.core;
 	if (!core) return false;
-	return core.status === 'ACT'
-		&& core.visibility === 'G'
-		&& core.publication_eligibility === 'U3'
+	const isPublic = record?._admin && typeof record._admin.officialPublished === 'boolean'
+		? record._admin.officialPublished
+		: (core.record_status === 'ACT' && core.privacy_level === 'G' && core.use_status === 'U3');
+	return isPublic
 		&& Array.isArray(core.publication_file_path)
 		&& core.publication_file_path.length > 0;
 };
 
 const homepageRecordThumb = (record) => {
-	const firstPath = record?.core?.publication_file_path?.[0] ?? '';
+	const firstPath = record?.public_view?.homepage_cover?.image || record?.core?.publication_file_path?.[0] || '';
 	const filename = String(firstPath).split('/').pop();
 	if (!filename || !record?.core?.item_id) return '';
 	return `/api/image/${encodeURIComponent(record.core.item_id)}/${encodeURIComponent(filename)}?variant=thumb`;
@@ -1886,7 +1887,9 @@ const renderHomepageCenter = () => {
 			record.core.title,
 			record.public_view?.summary,
 			record.core.date_display,
-			...(record.core.place ?? []),
+			record.core.province,
+			record.core.city,
+			record.core.district,
 		].join(' ').toLowerCase();
 		return haystack.includes(keyword);
 	});

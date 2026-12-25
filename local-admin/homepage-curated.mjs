@@ -9,7 +9,7 @@ export const DEFAULT_HOMEPAGE_CURATED = Object.freeze({
 export const isPublicHomepageCandidate = (record) => {
 	const core = record?.core;
 	if (!core || !itemIdPattern.test(core.item_id ?? '')) return false;
-	if (core.status !== 'ACT' || core.visibility !== 'G' || core.publication_eligibility !== 'U3') return false;
+	if (core.record_status !== 'ACT' || core.privacy_level !== 'G' || core.use_status !== 'U3') return false;
 	return Array.isArray(core.publication_file_path) && core.publication_file_path.length > 0;
 };
 
