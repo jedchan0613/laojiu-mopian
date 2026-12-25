@@ -5713,6 +5713,9 @@ elements.editorSurface.addEventListener('toggle', (event) => {
 }, true);
 
 elements.editorSurface.addEventListener('input', (event) => {
+	if (event.target?.dataset?.mask === 'date') {
+		formatDateMaskInput(event.target);
+	}
 	if (event.target?.matches?.('[data-homepage-search]')) {
 		const selectionStart = event.target.selectionStart;
 		const selectionEnd = event.target.selectionEnd;
@@ -5724,9 +5727,6 @@ elements.editorSurface.addEventListener('input', (event) => {
 			if (selectionStart !== null && selectionEnd !== null) nextInput.setSelectionRange(selectionStart, selectionEnd);
 		}
 		return;
-	}
-	if (event.target?.dataset?.mask === 'date') {
-		formatDateMaskInput(event.target);
 	}
 	if (event.target.matches('[data-image-description]')) {
 		const image = state.images.find((candidate) => candidate.id === event.target.dataset.imageId);

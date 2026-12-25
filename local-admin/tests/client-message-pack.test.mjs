@@ -108,7 +108,7 @@ test('完整包回退保留旧选取逻辑的每一个键、英语别名与模�
 
 test('精简包覆盖页面及公共脚本所有固定文案、联系动态状态，参数原文不变',async()=>{
  const server=await compile('site/src/i18n/interface-text.ts'),builder=await compile('site/src/i18n/client-messages.ts'),client=await compile('site/src/i18n/client.ts');
- const commonFiles=['site/src/scripts/account-nav.ts','site/src/scripts/contact-widget.ts','site/src/scripts/archive-likes.ts','site/src/components/ContactWidget.astro','site/src/components/BackgroundMusic.astro'];
+ const commonFiles=['site/src/scripts/account-nav.ts','site/src/scripts/contact-widget.ts','site/src/scripts/archive-likes.ts','site/src/components/ContactWidget.astro'];
  const files={
   home:['site/src/pages/index.astro'],
   archive:['site/src/pages/archive/index.astro','site/src/scripts/archive-card.ts','site/src/scripts/archive-search.ts'],

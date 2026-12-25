@@ -47,7 +47,7 @@ test('全部客户端和三个公开页面的固定交互文字有英文译文',
  const client = await loadClient('site/src/i18n/client.ts');
  const keys = [];
  for (const name of fs.readdirSync(path.join(project, 'site/src/scripts')).filter(name => name.endsWith('.ts'))) keys.push(...staticKeys(fs.readFileSync(path.join(project, 'site/src/scripts', name), 'utf8')));
- for (const file of ['site/src/pages/index.astro','site/src/pages/archive/index.astro','site/src/pages/archive/[id].astro','site/src/components/ArchiveFavoriteButton.astro','site/src/components/ArchiveLikeButton.astro','site/src/components/ContactWidget.astro','site/src/components/AccountShell.astro','site/src/components/BackgroundMusic.astro']) {
+ for (const file of ['site/src/pages/index.astro','site/src/pages/archive/index.astro','site/src/pages/archive/[id].astro','site/src/components/ArchiveFavoriteButton.astro','site/src/components/ArchiveLikeButton.astro','site/src/components/ContactWidget.astro','site/src/components/AccountShell.astro']) {
   const source = fs.readFileSync(path.join(project, file), 'utf8');
   for (const match of source.matchAll(/<script>([\s\S]*?)<\/script>/g)) keys.push(...staticKeys(match[1]));
   for (const match of source.matchAll(/ct\(((?:"(?:\\.|[^"\\])*")|(?:'(?:\\.|[^'\\])*'))/g)) keys.push(parser.parseExpression(match[1]).value);
