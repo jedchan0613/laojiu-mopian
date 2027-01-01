@@ -30,8 +30,21 @@ const october29UnknownPlaceIds = new Set([...october29PhotoIds].filter(id=>id!==
 export const october30PhotoMissingMetadataNotice = '资料说明：未提供可确认属于本件的照片背面，背面文字待核；未提供实物检查结果，实物保存状态及评级待核。';
 const october30PhotoIds = new Set(Array.from({length:14},(_,i)=>`LJM-20260910-PHO-${String(i+21).padStart(3,'0')}`));
 
+// 2027-01-01 所有人确认仅此件保留缺项，正面扫描不能证明背面文字或实物保存评级。
+const decemberPhotoNotice = '资料说明：未提供照片背面，背面文字待核。实物保存状态及评级待核。';
+
 export const filterApprovedMetadataIssues = (record, issues) => {
   const core = record?.core;
+  if (core?.item_id === 'LJM-20261208-PHO-002' && core.batch_id === 'LJM-20261208-B01' &&
+      core.accession_date === '2026-12-08' && core.object_type === 'PHO' && record.metadata?.schema === 'photo' &&
+      record.public_view?.description?.trimEnd().endsWith(decemberPhotoNotice)) {
+    const dims = record.metadata.dimensions ?? {};
+    const missing = (dim, fields) => fields.every(field => !meaningful(core[field]) && !meaningful(dims[dim]?.[field]));
+    const allowed = new Set();
+    if (missing('D12', ['verso_types', 'verso_transcription'])) allowed.add('collection_required_D12');
+    if (missing('D16', ['condition_grade', 'condition_details', 'treatment_notes'])) allowed.add('collection_required_D16');
+    return issues.filter(issue => !allowed.has(issue.code));
+  }
   const october30Approval = october30PhotoIds.has(core?.item_id) && core?.object_type === 'PHO' &&
     core?.batch_id === 'LJM-20260910-B04' && core?.accession_date === '2026-09-10' &&
     record?.metadata?.schema === 'photo' && record?.public_view?.description?.includes(october30PhotoMissingMetadataNotice);

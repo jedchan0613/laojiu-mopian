@@ -93,3 +93,37 @@ test('B04只认可真正缺项，填入的合法或非法代码及地点仍由�
   assert.ok(result.some(i=>i.code==='collection_code_required_D16_condition_grade'));
   assert.ok(result.some(i=>i.code==='collection_code_required_D16_condition_details'));
 });
+
+const decemberPhoto = () => ({
+  core: {item_id:'LJM-20261208-PHO-002', batch_id:'LJM-20261208-B01', accession_date:'2026-12-08', object_type:'PHO'},
+  metadata: {schema:'photo', dimensions:{}},
+  public_view: {description:'正文。 资料说明：未提供照片背面，背面文字待核。实物保存状态及评级待核。'},
+});
+
+test('12 月照片仅认可授权单件的两组完整空项，隐私、图像、地点和编码检查不变', () => {
+  const checks = [...issues, ...october29Issues.slice(1, 4)];
+  assert.deepEqual(filterApprovedMetadataIssues(decemberPhoto(), checks), checks.slice(2));
+  for (const change of [{item_id:'LJM-20261208-PHO-001'}, {batch_id:'LJM-20261208-B02'}, {accession_date:'2026-12-09'}, {object_type:'ALB'}]) {
+    const r = decemberPhoto();
+    Object.assign(r.core, change);
+    assert.deepEqual(filterApprovedMetadataIssues(r, checks), checks);
+  }
+  const r = decemberPhoto();
+  r.metadata.schema = 'common';
+  assert.deepEqual(filterApprovedMetadataIssues(r, checks), checks);
+  r.metadata.schema = 'photo';
+  r.public_view.description = '资料说明：未提供照片背面，背面文字待核。';
+  assert.deepEqual(filterApprovedMetadataIssues(r, checks), checks);
+});
+
+test('12 月照片任一组补录后该组恢复正常检查，部分填报和错误代码不豁免', () => {
+  for (const field of ['verso_types', 'verso_transcription', 'condition_grade', 'condition_details', 'treatment_notes']) {
+    const back = field.startsWith('verso_');
+    for (const common of [true, false]) {
+      const r = decemberPhoto();
+      if (common) r.core[field] = 'FAKE';
+      else r.metadata.dimensions[back ? 'D12' : 'D16'] = {[field]: ['FAKE']};
+      assert.deepEqual(filterApprovedMetadataIssues(r, issues), [issues[back ? 0 : 1], ...issues.slice(2)]);
+    }
+  }
+});
