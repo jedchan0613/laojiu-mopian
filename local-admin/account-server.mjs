@@ -82,6 +82,7 @@ export function createAccountHandler({
 	const publicOrigins = new Set([stripTrailingSlash(origin)]);
 	if (local) publicOrigins.add(stripTrailingSlash(origin).replace('127.0.0.1', 'localhost'));
 	const adminOrigins = new Set([stripTrailingSlash(adminOrigin || origin)]);
+	if (local) adminOrigins.add(stripTrailingSlash(adminOrigin || origin).replace('127.0.0.1', 'localhost'));
 	const globalRate = new Map();
 	const manualRate = new Map(),sessions = new WeakMap(),activeManualUploads = new Set();
 
@@ -139,8 +140,20 @@ export function createAccountHandler({
 	// 管理接口：来源必须是管理入口，且写操作必须带管理标记。
 	// 管理鉴权不依赖登录会话；即使浏览器同时带着账号 Cookie，也不能凭它调用管理接口。
 	const requireAdminOrigin = (request, mutate) => {
-		const header = stripTrailingSlash(request.headers.origin);
-		if (!adminOrigins.has(header)) fail('管理操作只能从本地档案管理入口发起。', 403);
+		const rawOrigin = request.headers.origin;
+		if (rawOrigin !== undefined) {
+			if (!adminOrigins.has(stripTrailingSlash(rawOrigin))) fail('管理操作只能从本地档案管理入口发起。', 403);
+		} else {
+			// 浏览器同源 GET 请求默认不携带 Origin 头；仅放行带管理请求标记、非跨站且 Host 精确匹配管理入口的只读请求。
+			const fetchSite = String(request.headers['sec-fetch-site'] ?? '').trim().toLowerCase();
+			const host = String(request.headers.host ?? '').trim();
+			const sameOriginRead = !mutate
+				&& request.headers['x-ljm-admin-request'] === '1'
+				&& (!fetchSite || fetchSite === 'same-origin')
+				&& Boolean(host)
+				&& (adminOrigins.has(`http://${host}`) || adminOrigins.has(`https://${host}`));
+			if (!sameOriginRead) fail('管理操作只能从本地档案管理入口发起。', 403);
+		}
 		if (mutate && request.headers['x-ljm-admin-request'] !== '1') fail('管理操作标记无效。', 403);
 	};
 

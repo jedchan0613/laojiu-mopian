@@ -115,13 +115,13 @@ const pendingCategories = categories.filter(category => category.count === 0);
   .feature {
     display: grid;
     grid-template-columns: minmax(0,3fr) minmax(0,2fr);
-    margin-top: 36px;
-    min-height: 610px;
+    margin-top: 24px;
+    min-height: clamp(450px, 54vh, 530px);
   }
   .feature-artifact {
     margin: 0;
     min-width: 0;
-    padding: 0 36px 0 0;
+    padding: 0 32px 0 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -131,13 +131,23 @@ const pendingCategories = categories.filter(category => category.count === 0);
     display: block;
     width: 100%;
     max-width: 552px;
+    padding: clamp(14px, 1.8vw, 22px);
+    background: var(--site-mat);
+    border: 1px solid var(--editorial-line);
+    box-shadow: 0 10px 28px rgba(44, 40, 35, 0.055);
     line-height: 0;
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+  }
+  .feature-image-link:hover,
+  .feature-image-link:focus-visible {
+    border-color: var(--site-border);
+    box-shadow: 0 14px 34px rgba(44, 40, 35, 0.09);
   }
   .feature-artifact img {
     display: block;
     width: 100%;
     height: auto;
-    max-height: 566px;
+    max-height: 468px;
     object-fit: contain;
   }
   .feature-artifact figcaption {
@@ -146,7 +156,7 @@ const pendingCategories = categories.filter(category => category.count === 0);
     gap: 16px;
     width: 100%;
     max-width: 552px;
-    margin-top: 16px;
+    margin-top: 12px;
     color: var(--editorial-muted);
     font: 0.8125rem/1.6 var(--site-ui-font);
   }
@@ -160,7 +170,7 @@ const pendingCategories = categories.filter(category => category.count === 0);
     align-items: flex-start;
     justify-content: center;
     min-width: 0;
-    padding: 60px 40px;
+    padding: 36px 36px;
     border-left: 1px solid var(--editorial-line);
     background: var(--site-paper);
   }
@@ -168,7 +178,7 @@ const pendingCategories = categories.filter(category => category.count === 0);
     display: flex;
     flex-wrap: wrap;
     gap: 14px;
-    margin: 0 0 30px;
+    margin: 0 0 20px;
     color: var(--editorial-muted);
     font: 0.8125rem/1.6 var(--site-ui-font);
     letter-spacing: .06em;
@@ -239,16 +249,16 @@ const pendingCategories = categories.filter(category => category.count === 0);
     border-bottom-color: currentColor;
   }
   .feature-bottom {
-    margin: 60px 0 0;
-    padding-top: 20px;
+    margin: 36px 0 0;
+    padding-top: 16px;
     border-top: 1px solid var(--editorial-line);
     width: 100%;
     color: var(--editorial-muted);
     font: 0.8125rem/1.8 var(--site-ui-font);
   }
   .selected-albums,.collection {
-    margin-top: 54px;
-    padding-top: 34px;
+    margin-top: 44px;
+    padding-top: 30px;
     border-top: 1px solid var(--editorial-line);
   }
   .section-heading {
@@ -300,10 +310,17 @@ const pendingCategories = categories.filter(category => category.count === 0);
     align-items: center;
     justify-content: center;
     width: 100%;
-    height: 260px;
-    margin: 0 0 23px;
-    padding: 18px;
-    background: #f0ece3;
+    height: 244px;
+    margin: 0 0 18px;
+    padding: 16px;
+    background: var(--site-mat);
+    border: 1px solid #dfd8c8;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+  .selection-card:hover figure,
+  .selection-card:focus-visible figure {
+    border-color: var(--site-border);
+    box-shadow: 0 8px 22px rgba(44, 40, 35, 0.06);
   }
   .selection-card img {
     display: block;
@@ -327,7 +344,13 @@ const pendingCategories = categories.filter(category => category.count === 0);
     display: flex;
     overflow-wrap: anywhere;
     flex-wrap: wrap;
-    gap: 6px 15px;
+    align-content: flex-start;
+    gap: 4px 15px;
+  }
+  @media (min-width: 761px) {
+    .selection-meta {
+      min-height: 2.75rem;
+    }
   }
   h3 {
     font-family: var(--site-text-font);
@@ -367,8 +390,8 @@ const pendingCategories = categories.filter(category => category.count === 0);
   }
   .category-grid {
     display: grid;
-    grid-template-columns: repeat(3,minmax(0,1fr));
-    gap: 0 32px;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 0 28px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -381,12 +404,17 @@ const pendingCategories = categories.filter(category => category.count === 0);
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 20px;
-    min-height: 72px;
+    gap: 16px;
+    min-height: 64px;
     color: inherit;
     text-decoration: none;
     font: 1rem/1.7 var(--site-ui-font);
-    padding: 12px 0;
+    padding: 10px 8px;
+    transition: background-color 150ms ease;
+  }
+  .category-grid a:hover,
+  .category-grid a:focus-visible {
+    background: rgba(236, 230, 214, 0.45);
   }
   .category-grid strong {
     display: inline-flex;

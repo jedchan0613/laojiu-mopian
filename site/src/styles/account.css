@@ -154,12 +154,18 @@
 	box-sizing: border-box;
 	width: 100%;
 	min-height: 46px;
-	padding: 11px 13px;
+	padding: 10px 13px;
 	border: 1px solid #b8ae9d;
 	border-radius: 3px;
 	background: rgba(255, 253, 247, 0.45);
 	color: #3b362f;
-	font: 14px/1.8 var(--site-ui-font);
+	font: 14px/1.6 var(--site-ui-font);
+}
+
+.account-field input:not([type='checkbox'], [type='radio']),
+.account-field select {
+	height: 46px;
+	padding-block: 0;
 }
 
 .account-field textarea {

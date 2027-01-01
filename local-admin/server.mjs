@@ -719,20 +719,23 @@ const injectLocalPreviewToolbar = (html) => {
 		</div>
 	</div>
 	<style data-ljm-local-preview-style>
-		html[data-ljm-local-preview-state="expanded"] body{padding-bottom:max(88px,env(safe-area-inset-bottom))!important}
-		html[data-ljm-local-preview-state="collapsed"] body{padding-bottom:max(58px,env(safe-area-inset-bottom))!important}
-		[data-ljm-local-preview-toolbar]{position:fixed;right:18px;bottom:max(18px,env(safe-area-inset-bottom));z-index:2147483647;display:flex;align-items:stretch;max-width:calc(100vw - 36px);overflow:hidden;color:#f7f0e4;background:#2f342e;border:1px solid #62695f;border-radius:4px;box-shadow:0 12px 34px rgba(18,20,17,.28);font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;line-height:1.35}
-		[data-ljm-local-preview-content]{display:flex;align-items:center;gap:14px;padding:10px 12px 10px 14px}
+		html[data-ljm-local-preview-state="expanded"] body{padding-bottom:max(84px,env(safe-area-inset-bottom))!important}
+		html[data-ljm-local-preview-state="collapsed"] body{padding-bottom:0!important}
+		[data-ljm-local-preview-toolbar]{position:fixed;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:2147483647;display:flex;align-items:stretch;max-width:calc(100vw - 32px);overflow:hidden;color:#f7f0e4;background:#252924;border:1px solid #5a6157;border-radius:6px;box-shadow:0 10px 28px rgba(18,20,17,.24);font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;line-height:1.35;transition:opacity 150ms ease}
+		[data-ljm-local-preview-content]{display:flex;align-items:center;gap:14px;padding:9px 12px 9px 14px}
 		[data-ljm-local-preview-content]>span{display:grid;gap:2px}
 		[data-ljm-local-preview-toolbar] strong{font-size:13px;font-weight:650}
 		[data-ljm-local-preview-toolbar] small{color:#c6c5bb;font-size:10px;white-space:nowrap}
-		[data-ljm-local-preview-toolbar] a{flex:0 0 auto;padding:7px 10px;color:#2f342e!important;background:#f0e7d8;border-radius:3px;text-decoration:none!important;font-size:12px;font-weight:650}
-		[data-ljm-local-preview-toggle]{flex:0 0 auto;padding:0 9px;color:#d8d5cb;background:#252a25;border:0;border-right:1px solid #62695f;cursor:pointer;font:600 11px/1 system-ui,-apple-system,"Microsoft YaHei",sans-serif;writing-mode:vertical-rl;letter-spacing:.08em}
-		[data-ljm-local-preview-icon]{display:none;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+		[data-ljm-local-preview-toolbar] a{flex:0 0 auto;padding:7px 10px;color:#252924!important;background:#f0e7d8;border-radius:4px;text-decoration:none!important;font-size:12px;font-weight:650}
+		[data-ljm-local-preview-toggle]{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:0 9px;color:#e6e2d8;background:#1e221e;border:0;border-right:1px solid #5a6157;cursor:pointer;font:600 11px/1 system-ui,-apple-system,"Microsoft YaHei",sans-serif;writing-mode:vertical-rl;letter-spacing:.08em}
+		[data-ljm-local-preview-icon]{display:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 		[data-ljm-local-preview-toggle]:focus-visible,[data-ljm-local-preview-toolbar] a:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+		html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-toolbar]{border-radius:999px;opacity:.88;box-shadow:0 6px 18px rgba(18,20,17,.2)}
+		html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-toolbar]:hover{opacity:1}
 		html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-content]{display:none}
-		html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-toggle]{min-height:38px;padding:7px 11px;border-right:0;writing-mode:horizontal-tb}
-		@media(max-width:540px){html[data-ljm-local-preview-state="expanded"] body{padding-bottom:max(104px,env(safe-area-inset-bottom))!important}html[data-ljm-local-preview-state="collapsed"] body{padding-bottom:0!important}[data-ljm-local-preview-toolbar]{right:10px;bottom:max(10px,env(safe-area-inset-bottom));max-width:calc(100vw - 20px)}[data-ljm-local-preview-content]{gap:10px;padding:9px 10px}[data-ljm-local-preview-toolbar] small{max-width:150px;white-space:normal}[data-ljm-local-preview-toolbar] a{padding:8px 9px}html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-toolbar]{border-radius:999px;box-shadow:0 7px 22px rgba(18,20,17,.24)}html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-toggle]{display:grid;width:42px;height:42px;min-height:42px;padding:0;place-items:center;border-radius:999px}html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-icon]{display:block}html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-toggle-label]{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}}
+		html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-toggle]{min-height:36px;padding:7px 13px;border-right:0;writing-mode:horizontal-tb;letter-spacing:.04em}
+		html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-icon]{display:block}
+		@media(max-width:540px){html[data-ljm-local-preview-state="expanded"] body{padding-bottom:max(104px,env(safe-area-inset-bottom))!important}[data-ljm-local-preview-toolbar]{right:10px;bottom:max(10px,env(safe-area-inset-bottom));max-width:calc(100vw - 20px)}[data-ljm-local-preview-content]{gap:10px;padding:9px 10px}[data-ljm-local-preview-toolbar] small{max-width:150px;white-space:normal}[data-ljm-local-preview-toolbar] a{padding:8px 9px}html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-toggle]{display:grid;width:40px;height:40px;min-height:40px;padding:0;place-items:center;border-radius:999px}html[data-ljm-local-preview-state="collapsed"] [data-ljm-local-preview-toggle-label]{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}}
 	</style>
 	<script data-ljm-local-preview-script>
 		(() => {
@@ -744,7 +747,7 @@ const injectLocalPreviewToolbar = (html) => {
 			const mobileQuery = window.matchMedia('(max-width: 540px)');
 			let storedState = null;
 			try { storedState = window.localStorage.getItem(storageKey); } catch {}
-			let collapsed = mobileQuery.matches ? true : storedState === 'true';
+			let collapsed = mobileQuery.matches ? true : storedState !== 'false';
 			const render = () => {
 				document.documentElement.dataset.ljmLocalPreviewState = collapsed ? 'collapsed' : 'expanded';
 				toggle.setAttribute('aria-expanded', String(!collapsed));

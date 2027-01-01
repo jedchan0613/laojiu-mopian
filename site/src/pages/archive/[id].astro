@@ -328,7 +328,7 @@ const breadcrumbStructuredData = {
     </header>
 
     <div
-      class:list={['record-sheet', { 'record-sheet--letter': isLetter }]}
+      class:list={['record-sheet', { 'record-sheet--letter': isLetter, 'record-sheet--letter-notext': isLetter && !hasPublicTranscription }]}
       data-letter-reader={isLetter ? 'true' : undefined}
       data-letter-mode={isLetter ? initialLetterMode : undefined}
     >
@@ -527,8 +527,7 @@ const breadcrumbStructuredData = {
                 <dd>
                   {fact.href ? (
                     <a class="fact-filter-link" href={localizePath(fact.href, locale)}>
-                      {fact.value}
-                      <span aria-hidden="true"> ↗</span>
+                      <span>{fact.value}{'\u00A0'}<span class="fact-arrow" aria-hidden="true">↗</span></span>
                     </a>
                   ) : fact.value}
                 </dd>
@@ -1378,6 +1377,15 @@ import '../../scripts/archive-likes';
   .letter-transcription .original-text summary { cursor: pointer; padding: .65rem 0; }
 
   @media (min-width: 761px) {
+    .record-sheet--letter.record-sheet--letter-notext {
+      grid-template-columns: minmax(0, 1.75fr) minmax(15rem, 0.85fr);
+      gap: clamp(1.5rem, 4vw, 3rem);
+    }
+
+    .record-sheet--letter.record-sheet--letter-notext > .record-basic-information {
+      grid-column: 2;
+    }
+
     .record-sheet--letter[data-letter-mode='compare'] {
       grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
     }
@@ -1550,6 +1558,8 @@ import '../../scripts/archive-likes';
     padding: 0.15rem 0 0.35rem;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--site-border-soft) transparent;
   }
 
   .record-thumbnails button {
@@ -1656,12 +1666,16 @@ import '../../scripts/archive-likes';
 
   .lightbox-close {
     position: absolute;
-    top: 0.7rem;
+    top: 0.8rem;
     right: clamp(0.8rem, 3vw, 2.25rem);
     z-index: 1;
     min-width: auto;
-    padding: 0.55rem 0.7rem;
-    font-size: 0.875rem;
+    min-height: 2.4rem;
+    padding: 0.4rem 0.75rem;
+    background: #27231d;
+    border: 1px solid #665e51;
+    border-radius: 3px;
+    font-size: 0.8125rem;
   }
 
   .lightbox-previous,
@@ -1870,9 +1884,21 @@ import '../../scripts/archive-likes';
     letter-spacing: 0.08em;
   }
 
+  .fact-arrow {
+    font-family: var(--site-ui-font);
+    font-size: 0.82em;
+    color: var(--site-muted);
+    white-space: nowrap;
+  }
+
   .record-notes {
-    max-width: 58rem;
+    width: 100%;
     margin-top: clamp(1.25rem, 2.4vw, 2rem);
+  }
+
+  .record-notes .section-content,
+  .record-notes .section-facts {
+    max-width: 48rem;
   }
 
   .record-section {
@@ -1940,8 +1966,8 @@ import '../../scripts/archive-likes';
   }
 
   .record-related {
-    max-width: 58rem;
-    margin-top: clamp(2.8rem, 5vw, 4.2rem);
+    width: 100%;
+    margin-top: clamp(2.4rem, 4.5vw, 3.6rem);
     padding-top: 1.25rem;
     border-top: 1px solid var(--site-border-soft);
   }
@@ -2035,13 +2061,17 @@ import '../../scripts/archive-likes';
 
   .record-usage {
     display: grid;
-    grid-template-columns: minmax(8.5rem, 0.3fr) minmax(0, 1fr);
+    grid-template-columns: minmax(8.5rem, 0.24fr) minmax(0, 1fr);
     gap: clamp(1.5rem, 5vw, 4rem);
-    max-width: 58rem;
-    margin-top: clamp(2.5rem, 5vw, 4rem);
+    width: 100%;
+    margin-top: clamp(2.2rem, 4.5vw, 3.4rem);
     padding: 1.2rem 0 1.3rem;
     background: transparent;
     border-top: 1px solid var(--site-border-soft);
+  }
+
+  .record-usage-content {
+    max-width: 48rem;
   }
 
   .record-usage-heading h2,
@@ -2127,13 +2157,17 @@ import '../../scripts/archive-likes';
 
   .record-citation {
     display: grid;
-    grid-template-columns: minmax(8.5rem, 0.3fr) minmax(0, 1fr);
+    grid-template-columns: minmax(8.5rem, 0.24fr) minmax(0, 1fr);
     gap: clamp(1.5rem, 5vw, 4rem);
-    max-width: 58rem;
-    margin-top: clamp(2.5rem, 5vw, 4rem);
+    width: 100%;
+    margin-top: clamp(2.2rem, 4.5vw, 3.4rem);
     padding: 1.2rem 0 1.3rem;
     background: transparent;
     border-top: 1px solid var(--site-border-soft);
+  }
+
+  .record-citation-content {
+    max-width: 48rem;
   }
 
   .record-citation-heading h2,
@@ -2389,7 +2423,10 @@ import '../../scripts/archive-likes';
       justify-self: end;
       width: 44px;
       height: 44px;
+      min-height: 44px;
       padding: 0;
+      background: transparent;
+      border: 0;
       letter-spacing: 0;
     }
     .lightbox-close span { display: none; }

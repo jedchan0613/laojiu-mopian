@@ -979,9 +979,13 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
           : ct("可以移除部分筛选条件，或清除后浏览全部档案。");
       return;
     }
-    resultsSummary.textContent = ct('{0} {1} 件档案{2}', {
-      0: hasActiveFilters ? ct('找到') : ct('共'), 1: matchingEntries.length, 2: '',
-    });
+    resultsSummary.textContent = viewMode === 'albums'
+      ? `${ct('查看 {0} 个相册或专题', { 0: displayGroups.length })} · ${ct('{0} {1} 件档案{2}', {
+          0: hasActiveFilters ? ct('找到') : ct('共'), 1: matchingEntries.length, 2: '',
+        })}`
+      : ct('{0} {1} 件档案{2}', {
+          0: hasActiveFilters ? ct('找到') : ct('共'), 1: matchingEntries.length, 2: '',
+        });
   };
 
   const applyFilterChange = () => {
@@ -1253,7 +1257,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   .album-matched-items { padding: .4rem 1rem .6rem; margin: 0; border-top: 1px solid var(--site-border-soft); list-style: none; font: .875rem/1.6 var(--site-ui-font); }
   .album-matched-items :global(a) { display: flex; align-items: center; min-height: 44px; padding-block: .35rem; color: var(--site-accent); overflow-wrap: anywhere; }
   .archive-page {
-    padding-top: 28px;
+    padding-top: 18px;
   }
 
   .archive-heading {
@@ -1261,28 +1265,28 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     align-items: baseline;
     justify-content: space-between;
     gap: 1.25rem;
-    padding-bottom: 0.75rem;
+    padding-bottom: 0.35rem;
   }
 
   h1 {
     margin: 0;
-    font-size: clamp(1.75rem, 3vw, 2.125rem);
+    font-size: clamp(1.65rem, 2.6vw, 2rem);
     font-weight: 500;
     letter-spacing: 0.025em;
-    line-height: 1.5;
+    line-height: 1.4;
   }
 
 
-  .archive-index { margin-top: 18px; }
-  .archive-controls { margin: 0 0 20px; }
-  .archive-search-field { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid #a89f90; color: var(--site-muted); }
+  .archive-index { margin-top: 10px; }
+  .archive-controls { margin: 0 0 12px; }
+  .archive-search-field { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #a89f90; color: var(--site-muted); }
   .archive-search-field svg { flex-shrink: 0; }
   .archive-search-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  #archive-search { width: 100%; min-width: 0; min-height: 64px; padding: 10px 0; border: 0; border-radius: 0; background: transparent; color: var(--site-ink); font: 1.5rem/1.5 var(--site-ui-font); }
+  #archive-search { width: 100%; min-width: 0; min-height: 48px; padding: 8px 0; border: 0; border-radius: 0; background: transparent; color: var(--site-ink); font: 1.15rem/1.5 var(--site-ui-font); }
   #archive-search::placeholder { color: var(--site-muted); opacity: 1; }
   .archive-search-field:focus-within { border-bottom-color: var(--site-accent); box-shadow: 0 1px var(--site-accent); }
   #archive-search:focus-visible { outline: none; }
-  .archive-browse-bar { display: flex; align-items: start; justify-content: space-between; gap: 12px 24px; margin-top: 18px; border-top: 1px solid var(--site-border-soft); }
+  .archive-browse-bar { display: flex; align-items: start; justify-content: space-between; gap: 12px 24px; margin-top: 10px; border-top: 1px solid var(--site-border-soft); }
   .archive-sort-menu { position: relative; flex-shrink: 0; max-width: 100%; color: var(--site-muted); font: 0.875rem/1.6 var(--site-ui-font); }
   .archive-result-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 12px; }
   .archive-result-bar .results-summary { flex: 1 1 240px; margin: 0; }
@@ -1292,7 +1296,7 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   .archive-sort-menu[open] .archive-menu-chevron { transform: rotate(225deg); margin-top: 3px; }
   .archive-sort-options { position: absolute; z-index: 5; inset-inline-end: 0; top: 100%; width: max-content; min-width: 185px; max-width: min(320px, 85vw); padding: 12px 22px; background: var(--site-paper); border: 1px solid var(--site-border-soft); box-shadow: 0 8px 24px #352e2014; }
   .archive-sort-menu > summary:focus-visible, .archive-more-filters > summary:focus-visible { outline: 2px solid var(--site-focus-outline); outline-offset: 3px; }
-  .archive-more-filters { margin: 0 0 24px; border-bottom: 1px solid var(--site-border-soft); }
+  .archive-more-filters { margin: 0 0 14px; border-bottom: 1px solid var(--site-border-soft); }
   .archive-more-filters > summary { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 0; color: var(--site-muted); cursor: pointer; list-style: none; font: 0.875rem/1.6 var(--site-ui-font); }
   .archive-more-filters > summary small { font-size: 0.8125rem; color: var(--site-accent); }
   .archive-filter-toggle { margin-inline-start: auto; }
@@ -1457,6 +1461,12 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     min-width: 0;
     background: var(--site-paper);
     border: 1px solid var(--site-border-soft);
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  .archive-list > li:hover {
+    border-color: var(--site-border);
+    box-shadow: 0 6px 20px rgba(44, 40, 35, 0.055);
   }
 
   .archive-list > li[hidden] {
@@ -1541,10 +1551,11 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
     align-items: center;
     justify-content: center;
     aspect-ratio: 4 / 3;
+    padding: 0.38rem;
     margin: 0;
     overflow: hidden;
-    border: 1px solid var(--site-border-soft);
-    background: var(--site-mat-deep);
+    border: 1px solid #dfd8c8;
+    background: var(--site-mat);
   }
 
   .archive-image img {
@@ -1617,9 +1628,13 @@ import { setupArchiveFilterControls } from '../../scripts/archive-filter-control
   }
 
   .archive-facts dd {
+    display: -webkit-box;
     margin: 0;
+    overflow: hidden;
     font-size: 0.82rem;
     line-height: 1.45;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .archive-tags {

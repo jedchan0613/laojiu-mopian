@@ -312,9 +312,22 @@ test('公开 HTTP：来源校验、登录态、Cookie 属性与管理接口隔�
 	// 缺少请求标记或来源不正确都不能提交。
 	assert.equal((await fetch(`${origin}/api/account/code`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: '{}' })).status, 403);
 	assert.equal((await fetch(`${origin}/api/account/code`, { method: 'POST', headers: jsonHeaders({ Origin: 'https://evil.invalid' }), body: '{}' })).status, 403);
-	// 管理接口不能从公开来源调用，也不能只靠会话 Cookie。
+	// 管理接口不能从公开来源调用，也不能只靠会话 Cookie；浏览器同源只读 GET（无 Origin 头但带管理标记与匹配 Host）可正常读取。
 	assert.equal((await fetch(`${origin}/api/account-admin/summary`, { headers: { Origin: origin } })).status, 403);
 	assert.equal((await fetch(`${origin}/api/account-admin/summary`, { headers: { Origin: adminOrigin } })).status, 200);
+	assert.equal((await fetch(`${origin}/api/account-admin/summary`, { headers: { 'X-LJM-Admin-Request': '1' } })).status, 403);
+	const sameOriginServer = http.createServer(async (request, response) => {
+		const pathname = new URL(request.url, 'http://test').pathname;
+		if (!await sameOriginHandler(request, response, pathname)) response.writeHead(404).end();
+	});
+	sameOriginServer.listen(0, '127.0.0.1');
+	await once(sameOriginServer, 'listening');
+	const sameAdminOrigin = `http://127.0.0.1:${sameOriginServer.address().port}`;
+	const sameOriginHandler = createAccountHandler({ store, origin: sameAdminOrigin, adminOrigin: sameAdminOrigin, local: true, trustProxy: false });
+	t.after(() => { sameOriginServer.closeAllConnections(); return new Promise((resolve) => sameOriginServer.close(resolve)); });
+	assert.equal((await fetch(`${sameAdminOrigin}/api/account-admin/summary`, { headers: { 'X-LJM-Admin-Request': '1' } })).status, 200);
+	assert.equal((await fetch(`${sameAdminOrigin}/api/account-admin/summary`, { headers: { 'X-LJM-Admin-Request': '1', 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+	assert.equal((await fetch(`${sameAdminOrigin}/api/account-admin/summary`)).status, 403);
 
 	const email = 'http-flow@example.invalid';
 	const issued = await fetch(`${origin}/api/account/code`, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ email }) });

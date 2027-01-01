@@ -1471,7 +1471,7 @@ const renderRecordOverview = (record) => {
 				<div class="record-overview-actions">
 					${isReadonly
 						? `<button class="publish-button" data-record-overview-action="restore" type="button" ${record._admin?.canRestoreWithdrawn ? '' : 'disabled'}>恢复为草稿</button>`
-						: '<button class="publish-button mobile-only" data-record-overview-action="quick" type="button">快捷编辑</button><button class="quiet-button" data-record-overview-action="edit" type="button">完整编辑</button><button class="quiet-button" data-record-overview-action="preview" type="button">发布前预览</button>'}
+						: '<button class="publish-button mobile-only" data-record-overview-action="quick" type="button">快捷编辑</button><button class="quiet-button record-overview-primary-edit" data-record-overview-action="edit" type="button">完整编辑</button><button class="quiet-button" data-record-overview-action="preview" type="button">发布前预览</button>'}
 					${hasPublicPage ? `<a class="quiet-button" href="${escapeHtml(publicPreviewUrl(`/archive/${encodeURIComponent(itemId)}/`))}">查看公开档案</a>` : ''}
 				</div>
 				${record._admin?.hasDraft ? '<p class="draft-version-note">正在查看草稿 · 这些修改尚未发布</p>' : ''}
@@ -1767,6 +1767,9 @@ const renderMaintenanceCenter = () => {
 	const integrityLoading = state.integrityLoading;
 	const integrityPassed = integrity?.status === 'pass';
 	const integrityFailures = integrity?.summary?.failures ?? 0;
+	const integrityTone = !integrity ? '' : integrityPassed ? 'is-pass' : 'is-alert';
+	const integrityHeadline = integrityLoading ? '检查中' : !integrity ? '待巡检' : integrityPassed ? '通过' : String(integrityFailures);
+	const integritySubtext = !integrity ? '按需执行检查' : integrityPassed ? `${integrity.summary.checks} 项检查` : '项异常';
 	const tierDefinitions = [
 		{
 			tier: 'urgent', title: '需要立即处理的问题',
@@ -1785,7 +1788,7 @@ const renderMaintenanceCenter = () => {
 		},
 	];
 	const renderTaskSection = ({ tier, title, note, empty }) => {
-		const cards = overview.records.map(({ record, tasks }) => {
+		const tierCards = overview.records.map(({ record, tasks }) => {
 			const tierTasks = tasks.filter((task) => task.tier === tier);
 			if (!tierTasks.length) return '';
 			return `<article class="maintenance-record-card">
@@ -1793,10 +1796,14 @@ const renderMaintenanceCenter = () => {
 				<small>${escapeHtml(record.core.item_id)}</small></div></div>
 				<div class="maintenance-issue-list">${tierTasks.map((task) => `<button class="maintenance-issue is-${escapeHtml(tier)}" data-center-action="maintenance-open" data-item-id="${escapeHtml(record.core.item_id)}" data-target-tab="${escapeHtml(task.tab)}" data-target-field="${escapeHtml(task.field ?? '')}" type="button">${escapeHtml(task.label)}<small>定位到对应位置 →</small></button>`).join('')}</div>
 			</article>`;
-		}).join('');
+		}).filter(Boolean);
+		const visibleCards = tierCards.slice(0, 6).join('');
+		const extraCards = tierCards.length > 6
+			? `<details class="maintenance-more"><summary>展开其余 ${tierCards.length - 6} 件待处理档案</summary><div class="maintenance-more-body">${tierCards.slice(6).join('')}</div></details>`
+			: '';
 		return `<section class="maintenance-section is-${escapeHtml(tier)}" aria-labelledby="maintenance-${escapeHtml(tier)}-heading">
-			<div class="maintenance-section-heading"><div><h3 id="maintenance-${escapeHtml(tier)}-heading">${escapeHtml(title)}</h3><p>${escapeHtml(note)}</p></div></div>
-			${cards || `<div class="empty-state">${escapeHtml(empty)}</div>`}
+			<div class="maintenance-section-heading"><div><h3 id="maintenance-${escapeHtml(tier)}-heading">${escapeHtml(title)}</h3><p>${escapeHtml(note)}</p></div>${tierCards.length ? `<small class="maintenance-section-count">涉及 ${tierCards.length} 件档案</small>` : ''}</div>
+			${tierCards.length ? `${visibleCards}${extraCards}` : `<div class="empty-state">${escapeHtml(empty)}</div>`}
 		</section>`;
 	};
 	const integrityIssues = integrityLoading
@@ -1808,12 +1815,12 @@ const renderMaintenanceCenter = () => {
 			: '<div class="empty-state">完整性巡检已改为按需执行，因此打开管理页面时不会再扫描全部图片。</div>';
 	return `<div class="maintenance-overview">
 		<section class="maintenance-summary" aria-labelledby="maintenance-summary-heading">
-			<div class="section-heading"><div><h3 id="maintenance-summary-heading">维护概览</h3><p>按轻重缓急分成三组任务；每条事项都可以直接定位到对应字段，这里不会自动修改资料。</p></div></div>
+			<div class="section-heading"><div><h3 id="maintenance-summary-heading">待办与巡检摘要</h3><p>按轻重缓急分成三组任务；每条事项都可以直接定位到对应字段，这里不会自动修改资料。</p></div></div>
 			<div class="maintenance-summary-grid">
 				<div class="${overview.urgentTasks ? 'is-alert' : 'is-pass'}"><span>需要立即处理</span><strong>${overview.urgentTasks}</strong><small>项问题</small></div>
 				<div><span>现在可以补齐</span><strong>${overview.fillTasks}</strong><small>项内容</small></div>
 				<div><span>长期研究事项</span><strong>${overview.longtermTasks}</strong><small>项持续跟踪</small></div>
-				<div class="${integrityPassed ? 'is-pass' : 'is-alert'}"><span>完整性巡检</span><strong>${integrityPassed ? '通过' : integrityFailures}</strong><small>${integrityPassed ? `${integrity.summary.checks} 项检查` : '项异常'}${overview.withdrawnRecords ? ` · 含 ${overview.withdrawnRecords} 条撤销记录` : ''}</small></div>
+				<div class="${integrityTone}"><span>完整性巡检</span><strong>${integrityHeadline}</strong><small>${integritySubtext}${overview.withdrawnRecords ? ` · 含 ${overview.withdrawnRecords} 条撤销记录` : ''}</small></div>
 			</div>
 			<details class="maintenance-guidance"><summary>了解复核与备份约定</summary><p>每次复核完成后，建议把“更多通用字段 → 保存与利用 → 复盘日期”安排在未来 12 个月内；到期或未安排会列入“现在可以补齐”。备份状态由人工登记，“尚未登记，需核实”表示程序没有检查实际备份，请以你自己的备份记录为准。</p></details>
 		</section>
@@ -1903,10 +1910,10 @@ const renderHomepageCenter = () => {
 		</div>
 	</div>` : `<div class="empty-state">当前配置的主封面（${escapeHtml(draft.primaryItemId || '未设置')}）不在已公开档案中，请在下方重新挑选一件。</div>`;
 	const selectionRows = selectedRecords.length ? selectedRecords.map(({ id, record }, index) => `<div class="homepage-selection-row">
-		${record ? `<img loading="lazy" decoding="async" src="${escapeHtml(homepageRecordThumb(record))}" alt="${escapeHtml(record.core.title || id)}" />` : '<div style="width:72px;height:54px;border-radius:7px;background:#f1f5f9;"></div>'}
+		${record ? `<img loading="lazy" decoding="async" src="${escapeHtml(homepageRecordThumb(record))}" alt="${escapeHtml(record.core.title || id)}" />` : '<div class="homepage-selection-missing" aria-hidden="true">未收录</div>'}
 		<div class="homepage-selection-info">
-			<strong>#${index + 1} · ${escapeHtml(record?.core?.title || '未找到已公开档案')}</strong>
-			<small>${escapeHtml(id)}${record ? ` · ${escapeHtml(categoryForObjectType(record.core.object_type)?.label ?? record.core.object_type)}` : ' · 不可用，建议移出'}</small>
+			<strong>#${index + 1} · ${escapeHtml(record?.core?.title || '当前环境未收录此档案')}</strong>
+			<small>${escapeHtml(id)}${record ? ` · ${escapeHtml(categoryForObjectType(record.core.object_type)?.label ?? record.core.object_type)}` : ' · 本地样例未包含或未公开，线上以完整库为准'}</small>
 		</div>
 		<div class="homepage-selection-controls">
 			<button class="small-button" data-homepage-action="move-up" data-item-id="${escapeHtml(id)}" type="button" ${index === 0 ? 'disabled' : ''}>上移</button>

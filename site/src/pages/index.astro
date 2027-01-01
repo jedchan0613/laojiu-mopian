@@ -160,8 +160,15 @@ const randomRecordIds = publishedViews.map(view => view.id);
     align-items: center;
     justify-content: center;
     height: 160px;
-    background: #f0ece3;
+    background: var(--site-mat);
+    border: 1px solid #dfd8c8;
     padding: 12px;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+  .view-history-list :global(.view-history-link:hover .view-history-image),
+  .view-history-list :global(.view-history-link:focus-visible .view-history-image) {
+    border-color: var(--site-border);
+    box-shadow: 0 6px 18px rgba(44, 40, 35, 0.055);
   }
   .view-history-list :global(.view-history-image img) {
     width: 100%;
