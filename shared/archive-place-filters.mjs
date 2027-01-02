@@ -9,6 +9,24 @@ const cityNames = [
 const cityAliases = new Map(cityNames.map(name => [`${name}市`, name]));
 const placeFields = ['country', 'province', 'city', 'district', 'street_town', 'specific_place'];
 
+// 纯场景词或泛指机位词（无专有地名前缀）保留在详情展示与全文检索中，但不升格为目录快捷“地点”筛选项。
+const genericScenePlaces = new Set([
+  '海滩', '海边', '沙滩', '海岸', '岸边', '江边', '河边', '湖边', '水边', '溪边',
+  '山上', '山顶', '山脚', '山坡', '林间', '树林', '草地', '草坪', '田野', '郊外',
+  '室内', '室外', '户外', '家里', '家中', '宅内', '屋内', '房间', '客厅', '卧室', '阳台', '天台', '楼顶', '院内', '院子', '庭院', '门口', '门前', '楼下', '走廊',
+  '宿舍', '寝室', '教室', '操场', '校园', '学校', '礼堂', '图书馆', '食堂',
+  '办公室', '会议室', '车间', '厂房', '工地', '商场', '商店', '市场', '餐厅', '饭店', '酒店', '旅馆', '照相馆', '影楼',
+  '医院', '病房', '车站', '火车站', '汽车站', '码头', '港口', '机场', '广场', '公园', '花园', '街头', '街道', '路边', '街边', '桥上',
+  '车上', '车内', '车厢', '客车车厢', '火车车厢', '船上', '甲板', '船舱', '机舱',
+]);
+const numberedCameraSpotPattern = /^(?:机位|点位|拍摄点|场景|位置|地点|镜头|画面)\s*#?\d+[号处]?$/u;
+
+const isGenericSceneOrSpot = text => {
+  if (genericScenePlaces.has(text) || numberedCameraSpotPattern.test(text)) return true;
+  const numberedMatch = text.match(/^(.+?)\s*#?\d+[号栋楼层室处]?$/u);
+  return Boolean(numberedMatch && genericScenePlaces.has(numberedMatch[1].trim()));
+};
+
 const placeText = value => typeof value === 'string' ? value.trim() : '';
 
 /** 仅统一明确同义写法；历史地名、区县和其他未登记名称保留。 */
@@ -17,11 +35,12 @@ export const normalizeArchivePlace = value => {
   return cityAliases.get(text) ?? text;
 };
 
-/** 未知值、多地点清单和考证说明仍可检索，但不成为常规地点选项。 */
+/** 未知值、泛指场景/机位词、多地点清单和考证说明仍可检索，但不成为常规地点选项。 */
 export const isBrowseableArchivePlace = value => {
   const text = normalizeArchivePlace(value);
   if (!text || text.length > 48) return false;
   if (/^(?:(?:地点)?(?:未知|不详|不明|未详|待核|待考|不确定|无法判断|无法确定)(?:地点)?|不适用|无|unknown(?: place| location)?|location unknown|not known|unidentified(?: place| location)?|undetermined|n\/a|none|[-—])$/i.test(text)) return false;
+  if (isGenericSceneOrSpot(text)) return false;
   if (/[，,；;、。\r\n|]/.test(placeText(value))) return false;
   if (/待核|待考|未确认|未核实|无法确认|推定|可能|仅本|详见|见照片档案|原照片题字|历史题字|第\s*[一二三四五六七八九十\d]+\s*[图页]/.test(text)) return false;
   if (/https?:\/\/|^\d[\d\s.\-]*$/i.test(text)) return false;

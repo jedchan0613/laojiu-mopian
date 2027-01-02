@@ -5,11 +5,24 @@ import { getDecade, getDecadeOptions } from '../../shared/archive-reference.mjs'
 
 const projectRoot = new URL('../../', import.meta.url);
 
+const readAdminScriptBundle = async () => (await Promise.all([
+	'local-admin/public/app.js',
+	'local-admin/public/admin-workspace-centers.mjs',
+	'local-admin/public/admin-record-overview.mjs',
+	'local-admin/public/admin-preview-renderer.mjs',
+].map((file) => readFile(new URL(file, projectRoot), 'utf8')))).join('\n');
+
+const readAdminStylesBundle = async () => (await Promise.all([
+	'local-admin/public/styles.css',
+	'local-admin/public/preview-site.css',
+	'local-admin/public/admin-v2.css',
+].map((file) => readFile(new URL(file, projectRoot), 'utf8')))).join('\n');
+
 test('档案管理首页包含独立列表、速览和返回入口', async () => {
 	const [html, script, styles] = await Promise.all([
 		readFile(new URL('local-admin/public/index.html', projectRoot), 'utf8'),
-		readFile(new URL('local-admin/public/app.js', projectRoot), 'utf8'),
-		readFile(new URL('local-admin/public/styles.css', projectRoot), 'utf8'),
+		readAdminScriptBundle(),
+		readAdminStylesBundle(),
 	]);
 
 	assert.match(html, /class="records-pane"/);
@@ -35,7 +48,7 @@ test('档案管理首页包含独立列表、速览和返回入口', async () =>
 test('历史版本与图片回收区合并入口，但原恢复门槛保持不变', async () => {
 	const [html, script] = await Promise.all([
 		readFile(new URL('local-admin/public/index.html', projectRoot), 'utf8'),
-		readFile(new URL('local-admin/public/app.js', projectRoot), 'utf8'),
+		readAdminScriptBundle(),
 	]);
 
 	assert.match(html, /data-workspace="recovery"/);
@@ -49,7 +62,7 @@ test('历史版本与图片回收区合并入口，但原恢复门槛保持不�
 });
 
 test('维护概览只保留四个摘要，图片说明与备份仍留在任务清单', async () => {
-	const script = await readFile(new URL('local-admin/public/app.js', projectRoot), 'utf8');
+	const script = await readAdminScriptBundle();
 
 	assert.doesNotMatch(script, /overview\.missingImageDescriptions|overview\.backupUnregistered/);
 	assert.match(script, /add\('image_descriptions', 'fill'/);
@@ -189,7 +202,7 @@ test('管理端启动数据拆分并使用私密压缩传输', async () => {
 test('公开详情页和管理端预览的大图固定在中央栏', async () => {
 	const [detailPage, previewStyles] = await Promise.all([
 		readFile(new URL('site/src/pages/archive/[id].astro', projectRoot), 'utf8'),
-		readFile(new URL('local-admin/public/styles.css', projectRoot), 'utf8'),
+		readAdminStylesBundle(),
 	]);
 
 	for (const styles of [detailPage, previewStyles]) {
@@ -197,4 +210,20 @@ test('公开详情页和管理端预览的大图固定在中央栏', async () =>
 		assert.match(styles, /\.lightbox-figure\s*\{[^}]*grid-column:\s*2;/s);
 		assert.match(styles, /\.lightbox-next\s*\{\s*grid-column:\s*3;/s);
 	}
+});
+
+test('管理端脚本与样式按职责拆分为原生模块并按顺序加载', async () => {
+	const html = await readFile(new URL('local-admin/public/index.html', projectRoot), 'utf8');
+	const basePos = html.indexOf('./styles.css');
+	const previewPos = html.indexOf('./preview-site.css');
+	const v2Pos = html.indexOf('./admin-v2.css');
+	assert.ok(basePos > 0 && previewPos > basePos && v2Pos > previewPos, '样式表按基础 → 预览 → 工作台顺序加载');
+
+	const centers = await import('../public/admin-workspace-centers.mjs');
+	const overview = await import('../public/admin-record-overview.mjs');
+	const preview = await import('../public/admin-preview-renderer.mjs');
+	const escapeHtml = (value) => String(value ?? '');
+	assert.match(centers.renderDraftCenter({ state: { drafts: [] }, escapeHtml, formatDateTime: escapeHtml }), /当前没有草稿/);
+	assert.equal(overview.translationStateLabel('published'), '已审核有效');
+	assert.equal(preview.pvIsPublished({ core: { record_status: 'ACT', use_status: 'U3', privacy_level: 'G' } }), true);
 });

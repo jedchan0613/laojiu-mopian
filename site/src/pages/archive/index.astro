@@ -42,12 +42,13 @@ const placeFacetsById = new Map(publishedViews.map(view => [
   view.id, createArchivePlaceFacets(view.item.core, view.localizedCore),
 ]));
 const placeLabels = Object.assign({}, ...[...placeFacetsById.values()].map(facets => facets.labels));
-const availablePlaces = [...new Set([...placeFacetsById.values()].flatMap(facets => facets.values))]
-  .sort((left, right) => (placeLabels[left] ?? left).localeCompare(placeLabels[right] ?? right, locale));
 const placeCounts = new Map<string, number>();
 for (const { values } of placeFacetsById.values()) {
   for (const value of new Set(values)) placeCounts.set(value, (placeCounts.get(value) ?? 0) + 1);
 }
+const availablePlaces = [...new Set([...placeFacetsById.values()].flatMap(facets => facets.values))]
+  .sort((left, right) => (placeCounts.get(right) ?? 0) - (placeCounts.get(left) ?? 0)
+    || (placeLabels[left] ?? left).localeCompare(placeLabels[right] ?? right, locale));
 const tagLabels = Object.assign({}, ...publishedViews.map(view => view.tagLabels));
 const availableTags = [...new Set(publishedViews.flatMap((view) => view.canonicalTags))];
 

@@ -3,6 +3,31 @@ import { compareAlbumPositions, parseAlbumPosition, albumPositionIdentity } from
 import { filterApprovedMetadataIssues } from './publication-metadata-approvals.mjs';
 import { getDecade, getDecadeOptions, getArchiveCategoryOptions, getArchiveTypeOrder,
 	sortDictionaryEntries, compareReferenceValues, managementStatusOrder, getManagementStatus } from './archive-reference.mjs';
+import {
+	renderDraftCenter as renderDraftCenterView,
+	renderRecoveryCenter as renderRecoveryCenterView,
+	getMaintenanceOverview as buildMaintenanceOverview,
+	renderMaintenanceCenter as renderMaintenanceCenterView,
+	homepageDraftDirty as isHomepageDraftDirty,
+	renderHomepageCenter as renderHomepageCenterView,
+} from './admin-workspace-centers.mjs';
+import {
+	renderCollectionCodeLogic as renderCollectionCodeLogicView,
+	renderQueryDetails as renderQueryDetailsView,
+	renderRecordReference as renderRecordReferenceView,
+	maintenanceTasksForRecord as buildMaintenanceTasksForRecord,
+	renderRecordOverview as renderRecordOverviewView,
+	translationStateLabel,
+	translationFieldLabel as getTranslationFieldLabel,
+	renderTranslationBody as renderTranslationBodyView,
+} from './admin-record-overview.mjs';
+import {
+	pvCodeEntry as getPreviewCodeEntry,
+	pvDisplayCode as getPreviewDisplayCode,
+	pvIsPublished,
+	renderRecordPreview,
+	previewGallerySelect,
+} from './admin-preview-renderer.mjs';
 
 const managedCoreFields = new Set([
 	'record_status', 'item_id', 'collection_code', 'privacy_level', 'use_status', 'master_file_path',
@@ -627,36 +652,9 @@ const getCollectionCodeBreakdown = () => (currentCollectionRules()?.required_dim
 		};
 	});
 
-const renderCollectionCodeLogic = () => {
-	const breakdown = getCollectionCodeBreakdown();
-	const objectType = state.current?.core?.object_type ?? '';
-	const dateDisplay = state.current?.core?.date_display ?? '';
-	const dateDisplayToken = toCollectionTextToken(dateDisplay);
-	const objectTypeOption = (state.dictionary.get('object_type') ?? [])
-		.find((option) => option.code === objectType);
-	const objectTypeDetail = `<li>
-		<div class="code-dimension-heading"><strong>藏品大类 · 正式对象类型</strong>
-		<code>${escapeHtml(objectTypeOption ? objectType : '待填写')}</code></div>
-		<ul><li><span>资料类型 <small>object_type · object_type</small></span>
-			<strong>${objectTypeOption ? `${escapeHtml(objectTypeOption.label)}（${escapeHtml(objectType)}）` : '待填写'}</strong></li></ul>
-	</li>`;
-	const dateDisplayDetail = `<li>
-		<div class="code-dimension-heading"><strong>显示年代 · 基本信息</strong>
-		<code>${escapeHtml(dateDisplayToken || '待填写')}</code></div>
-		<ul><li><span>显示年代 <small>date_display · 规范化文字</small></span>
-			<strong>${dateDisplayToken ? `${escapeHtml(dateDisplay)} → ${escapeHtml(dateDisplayToken)}` : '待填写'}</strong></li></ul>
-	</li>`;
-	return `<details class="code-logic-details"><summary><span>编码生成逻辑</span><small>${breakdown.length + 2} 个组成项 · 点击查看</small></summary>
-		<div class="code-logic-content"><div class="code-logic-intro">
-		<p>收藏品编码按“类型、显示年代、必填属性”依次生成；系统会自动整理分隔符并缩短属性代码。编码不包含永久编号，也不需要手工填写。</p></div>
-		<ol class="code-logic-list">${objectTypeDetail}${dateDisplayDetail}${breakdown.map((dimension) => `<li>
-			<div class="code-dimension-heading"><strong>${escapeHtml(dimension.dimensionName)}</strong>
-			<code>${escapeHtml(dimension.segment || '待填写')}</code></div>
-			<ul>${dimension.fields.map((field) => `<li><span>${escapeHtml(field.fieldName)}</span>
-				<strong>${field.selections.length ? field.selections.map((selection) =>
-					`${escapeHtml(selection.label)}（${escapeHtml(selection.code)} → ${escapeHtml(selection.shortCode)}）`).join('、') : '待填写'}</strong></li>`).join('')}</ul>
-		</li>`).join('')}</ol>${breakdown.length ? '' : '<p class="code-logic-empty">当前对象类型没有专属编码维度，因此收藏品编码由大类代码和显示年代组成。</p>'}</div></details>`;
-};
+const renderCollectionCodeLogic = () => renderCollectionCodeLogicView({
+	state, escapeHtml, getCollectionCodeBreakdown, toCollectionTextToken,
+});
 
 const updateDerivedCollectionCode = () => {
 	if (!state.current?.core) return;
@@ -1247,34 +1245,9 @@ const queryOptionMarkup = (records, field, currentValue, dictionaryKey) =>
 		.map((value) => `<option value="${escapeHtml(value)}" ${value === currentValue ? 'selected' : ''}>${escapeHtml(queryCodeLabel(dictionaryKey, value))}</option>`)
 		.join('');
 
-const renderQueryDetails = (record) => {
-	if (!record) return `<aside class="query-detail"><div class="empty-state">当前条件下没有可查看的档案。</div></aside>`;
-	const detailRows = [
-		['永久编号', record.item_id], ['收藏品编码', record.collection_code], ['批次编号', record.batch_id],
-		['类型', `${record.category_label} · ${record.object_type_label}（${record.object_type}）`],
-		['年代', record.date_display], ['地点', record.place_summary], ['人物', record.people?.join('、')],
-		['机构', record.organizations?.join('、')], ['来源', [record.source_name, record.source_place].filter(Boolean).join(' · ')],
-		['研究状态', queryCodeLabel('research_status', record.research_status)],
-		['证据等级', queryCodeLabel('evidence_level', record.evidence_level)],
-		['权利状态', queryCodeLabel('rights_status', record.rights_status)],
-		['隐私等级', queryCodeLabel('privacy', record.privacy_level)],
-	].filter(([, value]) => value);
-	const specificRows = (record.specific_summary ?? []).map((entry) => {
-		const value = Array.isArray(entry.value) ? entry.value.join('、') : entry.value;
-		return `<div><dt>${escapeHtml(humanFieldLabel(entry.field_code))}</dt><dd>${escapeHtml(value)}</dd></div>`;
-	}).join('');
-	const imageRows = record.images.length ? record.images.map((image, index) => `<li>
-		<div><strong>第 ${index + 1} 张 · ${escapeHtml(image.filename)}</strong><span>${escapeHtml(image.description || '图片说明待补')}</span></div>
-		<small class="query-status is-${image.responsive_status}">${image.responsive_status === 'complete' ? '网页尺寸齐全' : '网页尺寸待补'}</small>
-	</li>`).join('') : '<li class="is-empty">没有登记发布图片。</li>';
-	return `<aside class="query-detail" aria-labelledby="query-detail-title">
-		<div class="query-detail-heading"><div><h3 id="query-detail-title">${escapeHtml(record.title)}</h3><span>${escapeHtml(queryStatusLabel(record))} · 最近更新 ${escapeHtml(record.updated_date || '未知')}</span></div>
-		<div class="query-detail-actions"><button class="quiet-button" data-query-action="copy-id" data-query-id="${escapeHtml(record.item_id)}" type="button">复制永久编号</button></div></div>
-		<dl class="query-detail-list">${detailRows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
-		${specificRows ? `<details class="query-detail-section"><summary>对象专属摘要 · ${(record.specific_summary ?? []).length} 项</summary><dl class="query-detail-list">${specificRows}</dl></details>` : ''}
-		<details class="query-detail-section" open><summary>图片结构 · ${record.publication_image_count} 张</summary><p>${record.description_complete_count}/${record.publication_image_count} 张已填写说明 · ${queryStructureLabel(record.publication_structure_status)}</p><ul class="query-image-structure">${imageRows}</ul></details>
-	</aside>`;
-};
+const renderQueryDetails = (record) => renderQueryDetailsView(record, {
+	escapeHtml, queryCodeLabel, humanFieldLabel, queryStatusLabel, queryStructureLabel,
+});
 
 
 const loadQueryRecords = async () => {
@@ -1311,12 +1284,9 @@ const requiredCoreFieldsForVisibility = () => new Set(
 	}).map(normalizeRuleField).filter((field) => field.scope === 'core').map((field) => field.field_code),
 );
 
-const renderRecordReference = () => {
-	if (state.query.loading) return '<p role="status">正在读取资料与图片结构…</p>';
-	if (state.query.error) return `<p role="status">${escapeHtml(state.query.error)}</p><button class="quiet-button" data-query-action="refresh" type="button">重新读取</button>`;
-	const record = state.query.records.find((entry) => entry.item_id === state.activeId);
-	return state.query.loaded ? renderQueryDetails(record) : '<p>展开后读取资料与图片结构，不会修改档案。</p>';
-};
+const renderRecordReference = () => renderRecordReferenceView({
+	state, escapeHtml, queryCodeLabel, humanFieldLabel, queryStatusLabel, queryStructureLabel,
+});
 
 const syncRecordReferenceData = () => {
 	const imageFilter = document.querySelector('#record-image-filter');
@@ -1387,126 +1357,19 @@ const fallbackImageDescription = (record, image, index, total) => {
 const displayedImageDescription = (record, image, index, total) =>
 	image.description?.trim() || fallbackImageDescription(record, image, index, total);
 
-// 维护任务分三层，对应维护概览的三个分组：
-//   urgent  需要立即处理：发布检查失败、图片缺失等会阻止正式发布的问题；
-//   fill    现在可以补齐：公开简介、图片说明、备份与复核登记等可以直接填写的内容；
-//   longterm 长期研究事项：年代待考、来源待核验等，无法考证是档案工作的正常状态，用于持续跟踪。
-// 每条任务都带上 tab 和 field，点击后可直接定位到对应字段。
-const maintenanceTasksForRecord = (record) => {
-	if (recordIsWithdrawn(record)) return [];
-	const tasks = [];
-	const add = (code, tier, label, tab = 'basic', field = '') => tasks.push({ code, tier, label, tab, field });
-	for (const issue of (record._admin?.issues ?? []).filter((candidate) => candidate.code !== 'privacy_confirmation')) {
-		add(issue.code, 'urgent', issue.message, issue.tab ?? 'basic', issue.field ?? '');
-	}
-	const publicationPaths = Array.isArray(record.core.publication_file_path) ? record.core.publication_file_path : [];
-	const descriptions = Array.isArray(record.public_view?.image_descriptions) ? record.public_view.image_descriptions : [];
-	const missingImageDescriptions = publicationPaths.filter((_, index) => !descriptions[index]?.trim()).length;
-	if (!record.public_view?.description?.trim()) add('public_description', 'fill', '公开简介还没有填写', 'basic', 'description');
-	if (missingImageDescriptions) add('image_descriptions', 'fill', `${missingImageDescriptions} 张图片说明待补`, 'images');
-	const backupStatus = record.core.backup_status?.trim();
-	if (!backupStatus) {
-		add('backup_status_unregistered', 'fill', '备份状态尚未登记，需核实', 'basic', 'backup_status');
-	} else if (backupStatus !== 'BU3') {
-		add('backup_status', 'longterm', `备份未达到 3-2-1（当前：${pvDisplayCode(backupStatus)}）`, 'basic', 'backup_status');
-	}
-	const reviewDate = record.core.review_date?.trim();
-	if (!reviewDate) add('review_date', 'fill', '尚未安排下次复核', 'basic', 'review_date');
-	else if (!/^\d{4}-\d{2}-\d{2}$/.test(reviewDate)) add('review_date_format', 'fill', '复核日期格式需要检查', 'basic', 'review_date');
-	else if (reviewDate <= today()) add('review_date_due', 'fill', `复核日期已到（${reviewDate}），请安排重新复核`, 'basic', 'review_date');
-	if (record.core.research_status !== 'R4') {
-		add('research_status', 'longterm', `研究尚未完成（当前：${pvDisplayCode(record.core.research_status) || '未填写'}）`, 'basic', 'research_status');
-	}
-	if (!record.core.evidence_level || record.core.evidence_level === 'D') {
-		add('evidence_level', 'longterm', '证据等级待明确（年代、来源等待考）', 'basic', 'evidence_level');
-	}
-	if (!record.core.rights_status || record.core.rights_status === 'UNK') {
-		add('rights_status', 'longterm', '权利状态待核验', 'basic', 'rights_status');
-	}
-	return tasks;
-};
+const maintenanceTasksForRecord = (record) => buildMaintenanceTasksForRecord(record, {
+	recordIsWithdrawn, pvDisplayCode, today,
+});
 
-const renderRecordOverview = (record) => {
-	if (!record) {
-		const hasVisibleRecords = sortedRecords(filteredRecords()).length > 0;
-		return `<section class="record-overview-empty">
-		<div class="record-overview-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM2 4h20v3H2zM9 11h6" /></svg></div>
-		<h3>${hasVisibleRecords ? '尚未选择档案' : '当前列表中没有档案'}</h3>
-		<p>${hasVisibleRecords ? '从档案列表中选择一件，查看图片和资料。' : '可以放宽搜索或筛选条件，也可以新建档案。'}</p>
-		${hasVisibleRecords ? '' : '<button class="publish-button" data-record-overview-action="new" type="button">新建档案</button>'}
-	</section>`;
-	}
-	const images = recordImages(record);
-	const firstImage = images[0];
-	const tasks = maintenanceTasksForRecord(record);
-	const urgentCount = tasks.filter((task) => task.tier === 'urgent').length;
-	const fillCount = tasks.filter((task) => task.tier === 'fill').length;
-	const isReadonly = recordIsWithdrawn(record);
-	const typeLabel = queryCodeLabel('object_type', record.core.object_type);
-	const itemId = record.core.item_id;
-	const hasPublicPage = Boolean(itemId && record._admin?.hasOfficial && record._admin?.officialRecordStatus === 'ACT');
-	const detailRows = [
-		['永久编号', itemId],
-		['收藏编码', record.core.collection_code || '保存后自动生成'],
-		['藏品类型', `${typeLabel}（${record.core.object_type || '未定'}）`],
-		['显示年代', record.core.date_display || '年代未知'],
-		['来源', [record.core.source_name, record.core.source_place].filter(Boolean).join(' · ') || '尚未填写'],
-		['隐私等级', queryCodeLabel('privacy', record.core.privacy_level)],
-		['权利状态', queryCodeLabel('rights_status', record.core.rights_status)],
-		['最后更新', record.core.updated_date || record.core.created_date || '尚未记录'],
-	];
-	const taskMarkup = tasks.length ? tasks.slice(0, 4).map((task) => `<button class="record-overview-task is-${escapeHtml(task.tier)}" data-record-overview-action="task" data-target-tab="${escapeHtml(task.tab)}" data-target-field="${escapeHtml(task.field ?? '')}" type="button">
-		<span>${escapeHtml(task.label)}</span><small>前往处理 →</small>
-	</button>`).join('') : '<div class="record-overview-clear"><strong>当前没有待处理项目</strong><span>仍需在正式发布前完成人工隐私确认。</span></div>';
-	const imageMarkup = firstImage
-		? `<img src="${escapeHtml(firstImage.previewUrl)}" alt="${escapeHtml(displayedImageDescription(record, firstImage, 0, images.length))}" />`
-		: '<div class="record-overview-image-empty"><span>暂无发布图片</span><small>进入编辑后可以添加经过筛选的发布副本</small></div>';
-	return `<div class="record-overview">
-		<section class="record-overview-hero">
-			<div class="record-overview-media">${imageMarkup}${images.length > 1 ? `<span class="record-overview-image-count">共 ${images.length} 张</span>` : ''}</div>
-			<div class="record-overview-intro">
-				<div class="record-overview-heading"><span class="record-status-chip is-${recordStatusTone(record)}">${escapeHtml(statusLabel(record))}</span><small>${escapeHtml(itemId)}</small></div>
-				<h3>${escapeHtml(record.core.title || '未命名藏品')}</h3>
-				<p>${escapeHtml(record.public_view?.description || '这条档案还没有填写公开简介。进入编辑后可继续补充。')}</p>
-				<div class="record-overview-actions">
-					${isReadonly
-						? `<button class="publish-button" data-record-overview-action="restore" type="button" ${record._admin?.canRestoreWithdrawn ? '' : 'disabled'}>恢复为草稿</button>`
-						: '<button class="publish-button mobile-only" data-record-overview-action="quick" type="button">快捷编辑</button><button class="quiet-button record-overview-primary-edit" data-record-overview-action="edit" type="button">完整编辑</button><button class="quiet-button" data-record-overview-action="preview" type="button">发布前预览</button>'}
-					${hasPublicPage ? `<a class="quiet-button" href="${escapeHtml(publicPreviewUrl(`/archive/${encodeURIComponent(itemId)}/`))}">查看公开档案</a>` : ''}
-				</div>
-				${record._admin?.hasDraft ? '<p class="draft-version-note">正在查看草稿 · 这些修改尚未发布</p>' : ''}
-				${isReadonly && !record._admin?.canRestoreWithdrawn ? `<p class="record-overview-readonly-note">${escapeHtml(record._admin?.restoreWithdrawnReason || '这条撤销记录继续作为只读追溯记录保留。')}</p>` : ''}
-			</div>
-		</section>
-		<div class="record-overview-grid">
-			<section class="record-overview-card"><div class="record-overview-card-heading"><div><span>基本资料</span><h4>档案摘要</h4></div><button class="text-button" data-record-overview-action="edit" type="button" ${isReadonly ? 'hidden' : ''}>编辑资料</button></div>
-				<dl class="record-overview-details">${detailRows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
-			</section>
-			<section class="record-overview-card"><div class="record-overview-card-heading"><div><span>质量提醒</span><h4>${tasks.length ? `${tasks.length} 项需要留意` : '状态良好'}</h4></div>${tasks.length ? `<small>${urgentCount ? `${urgentCount} 项会阻止发布` : `${fillCount} 项可以补齐`}</small>` : ''}</div>
-				<div class="record-overview-tasks">${taskMarkup}${tasks.length > 4 ? `<button class="record-overview-more" data-record-overview-action="edit" type="button">查看另外 ${tasks.length - 4} 项</button>` : ''}</div>
-			</section>
-		</div>
-		<details class="record-reference" data-record-reference ${state.recordReferenceOpen ? 'open' : ''}>
-			<summary>资料与图片结构 <small>只读速览</small></summary>
-			<div data-record-reference-body>${renderRecordReference()}</div>
-		</details>
-	</div>`;
-};
+const renderRecordOverview = (record) => renderRecordOverviewView(record, {
+	state, escapeHtml, sortedRecords, filteredRecords, recordImages, recordIsWithdrawn,
+	pvDisplayCode, today, queryCodeLabel, displayedImageDescription, recordStatusTone,
+	statusLabel, publicPreviewUrl, humanFieldLabel, queryStatusLabel, queryStructureLabel,
+});
 
-const getMaintenanceOverview = () => {
-	const activeRecords = state.records.filter((record) => !recordIsWithdrawn(record));
-	const records = activeRecords.map((record) => ({ record, tasks: maintenanceTasksForRecord(record) }));
-	const countTier = (tier) => records.reduce((total, entry) =>
-		total + entry.tasks.filter((task) => task.tier === tier).length, 0);
-	return {
-		records,
-		attentionRecords: records.filter((entry) => entry.tasks.length).length,
-		urgentTasks: countTier('urgent'),
-		fillTasks: countTier('fill'),
-		longtermTasks: countTier('longterm'),
-		withdrawnRecords: state.records.filter(recordIsWithdrawn).length,
-	};
-};
+const getMaintenanceOverview = () => buildMaintenanceOverview({
+	state, recordIsWithdrawn, maintenanceTasksForRecord,
+});
 
 const syncRecordToolOptions = (tabRecords) => {
 	const typeLabels = new Map((state.dictionary.get('object_type') ?? []).map((entry) => [entry.code, entry.label]));
@@ -1710,158 +1573,12 @@ const renderWorkspaceNavigation = () => {
 	syncMobileLayout();
 };
 
-const renderDraftCenter = () => {
-	if (!state.drafts.length) return '<div class="empty-state">当前没有草稿。已发布内容和本地草稿仍然分开保存。</div>';
-	return `<div class="center-grid">${state.drafts.map((draft) => `
-		<article class="center-card"><div><h4>${escapeHtml(draft.title || '未命名藏品')}</h4>
-		<p>${escapeHtml(draft.item_id)} · ${escapeHtml(draft.object_type)} · 保存于 ${escapeHtml(formatDateTime(draft.saved_at))}</p>
-		<div class="issue-summary">${draft.issues.length
-			? `<span class="issue-chip">发布前还需处理 ${draft.issues.length} 项</span>`
-			: '<span class="issue-chip">字段与图片已齐，仍需人工完成隐私检查</span>'}
-		${draft.pending_removed_count ? `<span class="issue-chip">待回收图片 ${draft.pending_removed_count} 张</span>` : ''}</div></div>
-		<div class="center-actions"><button class="quiet-button" data-center-action="continue" data-item-id="${escapeHtml(draft.item_id)}" type="button">继续编辑</button></div>
-		</article>`).join('')}</div>`;
-};
-
-const renderRecycleCenter = () => {
-	if (!state.recycleBin.length) return '<div class="empty-state">图片回收区为空。这里不会永久删除图片。</div>';
-	return `<div class="center-grid">${state.recycleBin.map((entry) => `
-		<article class="center-card has-thumb"><img class="recycle-thumb" src="${escapeHtml(entry.preview_url)}" alt="回收图片预览" />
-		<div><h4>${escapeHtml(entry.filename)}</h4><p>${escapeHtml(entry.item_id)} · 移入回收区于 ${escapeHtml(formatDateTime(entry.removed_at))}</p>
-		<div class="issue-summary"><span class="issue-chip">恢复后只会生成草稿，不会直接公开</span></div></div>
-		<div class="center-actions"><button class="quiet-button" data-center-action="restore-recycle" data-item-id="${escapeHtml(entry.item_id)}" data-entry-id="${escapeHtml(entry.entry_id)}" type="button">恢复到草稿</button></div>
-		</article>`).join('')}</div>`;
-};
-
-const renderHistoryCenter = () => {
-	if (!state.history.length) return '<div class="empty-state">当前还没有历史版本。下次更新已发布档案时，会先在本机保存发布前版本。</div>';
-	const snapshotLabel = (kind) => ({
-		'draft-before-history-restore': '恢复前草稿备份',
-		'published-before-withdrawal': '撤销前发布版本',
-		'withdrawn-before-reactivation': '重新启用前撤销记录',
-	})[kind] ?? '发布前版本';
-	return `<div class="center-grid">${state.history.map((entry) => `
-		<article class="center-card"><div><h4>${escapeHtml(entry.title || entry.item_id)}</h4>
-		<p>${escapeHtml(entry.item_id)} · ${escapeHtml(snapshotLabel(entry.snapshot_kind))} · ${escapeHtml(formatDateTime(entry.created_at))} · ${entry.images?.length ?? 0} 张图片</p>
-		${entry.withdrawal_reason ? `<p class="history-reason">撤销原因：${escapeHtml(entry.withdrawal_reason)}</p>` : ''}
-		<div class="issue-summary"><span class="issue-chip">${['published-before-withdrawal', 'withdrawn-before-reactivation'].includes(entry.snapshot_kind) ? '撤销追溯快照保持只读' : '恢复后先进入草稿，可再次检查'}</span></div></div>
-		<div class="center-actions">${['published-before-withdrawal', 'withdrawn-before-reactivation'].includes(entry.snapshot_kind)
-			? '<button class="quiet-button" type="button" disabled>仅供追溯</button>'
-			: `<button class="quiet-button" data-center-action="restore-history" data-item-id="${escapeHtml(entry.item_id)}" data-entry-id="${escapeHtml(entry.entry_id)}" type="button">恢复为草稿</button>`}</div>
-		</article>`).join('')}</div>`;
-};
-
-const renderRecoveryCenter = () => `<div class="recovery-workspace">
-	<nav class="recovery-tabs" aria-label="历史与回收分区">
-		<button type="button" data-recovery-tab="history" class="${state.recoveryTab === 'history' ? 'is-active' : ''}" aria-pressed="${state.recoveryTab === 'history'}">历史版本 <small>${state.history.length}</small></button>
-		<button type="button" data-recovery-tab="recycle" class="${state.recoveryTab === 'recycle' ? 'is-active' : ''}" aria-pressed="${state.recoveryTab === 'recycle'}">图片回收区 <small>${state.recycleBin.length}</small></button>
-	</nav>
-	<section aria-label="${state.recoveryTab === 'history' ? '历史版本' : '图片回收区'}">
-		${state.recoveryTab === 'history' ? renderHistoryCenter() : renderRecycleCenter()}
-	</section>
-</div>`;
-
-const renderMaintenanceCenter = () => {
-	const overview = getMaintenanceOverview();
-	const integrity = state.integrityReport;
-	const integrityLoading = state.integrityLoading;
-	const integrityPassed = integrity?.status === 'pass';
-	const integrityFailures = integrity?.summary?.failures ?? 0;
-	const integrityTone = !integrity ? '' : integrityPassed ? 'is-pass' : 'is-alert';
-	const integrityHeadline = integrityLoading ? '检查中' : !integrity ? '待巡检' : integrityPassed ? '通过' : String(integrityFailures);
-	const integritySubtext = !integrity ? '按需执行检查' : integrityPassed ? `${integrity.summary.checks} 项检查` : '项异常';
-	const tierDefinitions = [
-		{
-			tier: 'urgent', title: '需要立即处理的问题',
-			note: '图片缺失、发布检查失败等问题会阻止正式发布，请优先处理。',
-			empty: '没有需要立即处理的问题。',
-		},
-		{
-			tier: 'fill', title: '现在可以补齐的内容',
-			note: '公开简介、图片说明、备份与复核登记等；点击一条即可直接定位到对应字段。',
-			empty: '当前没有可以立即补齐的内容。',
-		},
-		{
-			tier: 'longterm', title: '长期研究事项',
-			note: '一张照片暂时无法考证，是档案工作的正常状态。这些事项用于持续跟踪，不需要立刻完成。',
-			empty: '当前没有长期研究事项。',
-		},
-	];
-	const renderTaskSection = ({ tier, title, note, empty }) => {
-		const tierCards = overview.records.map(({ record, tasks }) => {
-			const tierTasks = tasks.filter((task) => task.tier === tier);
-			if (!tierTasks.length) return '';
-			return `<article class="maintenance-record-card">
-				<div class="maintenance-record-heading"><div><p>${escapeHtml(statusLabel(record))}</p><h4>${escapeHtml(record.core.title || '未命名藏品')}</h4>
-				<small>${escapeHtml(record.core.item_id)}</small></div></div>
-				<div class="maintenance-issue-list">${tierTasks.map((task) => `<button class="maintenance-issue is-${escapeHtml(tier)}" data-center-action="maintenance-open" data-item-id="${escapeHtml(record.core.item_id)}" data-target-tab="${escapeHtml(task.tab)}" data-target-field="${escapeHtml(task.field ?? '')}" type="button">${escapeHtml(task.label)}<small>定位到对应位置 →</small></button>`).join('')}</div>
-			</article>`;
-		}).filter(Boolean);
-		const visibleCards = tierCards.slice(0, 6).join('');
-		const extraCards = tierCards.length > 6
-			? `<details class="maintenance-more"><summary>展开其余 ${tierCards.length - 6} 件待处理档案</summary><div class="maintenance-more-body">${tierCards.slice(6).join('')}</div></details>`
-			: '';
-		return `<section class="maintenance-section is-${escapeHtml(tier)}" aria-labelledby="maintenance-${escapeHtml(tier)}-heading">
-			<div class="maintenance-section-heading"><div><h3 id="maintenance-${escapeHtml(tier)}-heading">${escapeHtml(title)}</h3><p>${escapeHtml(note)}</p></div>${tierCards.length ? `<small class="maintenance-section-count">涉及 ${tierCards.length} 件档案</small>` : ''}</div>
-			${tierCards.length ? `${visibleCards}${extraCards}` : `<div class="empty-state">${escapeHtml(empty)}</div>`}
-		</section>`;
-	};
-	const integrityIssues = integrityLoading
-		? '<div class="loading-state"><div class="loading-line"></div><div class="loading-line short"></div></div>'
-		: integrity?.issues?.length
-		? `<ul class="integrity-issue-list">${integrity.issues.map((issue) => `<li><div><strong>${escapeHtml(issue.area)}</strong><span>${issue.item_id ? `${escapeHtml(issue.title || issue.item_id)} · ` : ''}${escapeHtml(issue.message)}</span></div>${issue.item_id ? `<button class="quiet-button" data-center-action="maintenance-open" data-item-id="${escapeHtml(issue.item_id)}" data-target-tab="images" type="button">查看档案</button>` : ''}</li>`).join('')}</ul>`
-		: integrity
-			? '<div class="integrity-complete"><strong>发布层结构完整</strong><span>正式 JSON、发布图片、响应式副本、构建页面和管理端隔离检查均通过。</span></div>'
-			: '<div class="empty-state">完整性巡检已改为按需执行，因此打开管理页面时不会再扫描全部图片。</div>';
-	return `<div class="maintenance-overview">
-		<section class="maintenance-summary" aria-labelledby="maintenance-summary-heading">
-			<div class="section-heading"><div><h3 id="maintenance-summary-heading">待办与巡检摘要</h3><p>按轻重缓急分成三组任务；每条事项都可以直接定位到对应字段，这里不会自动修改资料。</p></div></div>
-			<div class="maintenance-summary-grid">
-				<div class="${overview.urgentTasks ? 'is-alert' : 'is-pass'}"><span>需要立即处理</span><strong>${overview.urgentTasks}</strong><small>项问题</small></div>
-				<div><span>现在可以补齐</span><strong>${overview.fillTasks}</strong><small>项内容</small></div>
-				<div><span>长期研究事项</span><strong>${overview.longtermTasks}</strong><small>项持续跟踪</small></div>
-				<div class="${integrityTone}"><span>完整性巡检</span><strong>${integrityHeadline}</strong><small>${integritySubtext}${overview.withdrawnRecords ? ` · 含 ${overview.withdrawnRecords} 条撤销记录` : ''}</small></div>
-			</div>
-			<details class="maintenance-guidance"><summary>了解复核与备份约定</summary><p>每次复核完成后，建议把“更多通用字段 → 保存与利用 → 复盘日期”安排在未来 12 个月内；到期或未安排会列入“现在可以补齐”。备份状态由人工登记，“尚未登记，需核实”表示程序没有检查实际备份，请以你自己的备份记录为准。</p></details>
-		</section>
-		${tierDefinitions.map(renderTaskSection).join('')}
-		<section class="maintenance-section" aria-labelledby="integrity-heading">
-			<div class="maintenance-section-heading is-inline"><div><h3 id="integrity-heading">本地完整性巡检</h3><p>${integrityLoading ? '正在读取正式 JSON、发布副本和公开构建…' : integrity ? `检查于 ${escapeHtml(formatDateTime(integrity.checked_at))}，覆盖 ${integrity.summary.records} 份正式 JSON、${integrity.summary.publication_images} 张发布图片和 ${integrity.summary.responsive_variants} 个网页尺寸副本。` : '进入维护概览后按需检查，不影响档案列表打开速度。'}</p></div>
-			<button class="quiet-button" data-center-action="maintenance-refresh" type="button" ${integrityLoading ? 'disabled' : ''}>${integrity ? '重新检查' : '开始检查'}</button></div>
-			${integrityIssues}
-		</section>
-	</div>`;
-};
-
-const isPublicHomepageRecord = (record) => {
-	const core = record?.core;
-	if (!core) return false;
-	const isPublic = record?._admin && typeof record._admin.officialPublished === 'boolean'
-		? record._admin.officialPublished
-		: (core.record_status === 'ACT' && core.privacy_level === 'G' && core.use_status === 'U3');
-	return isPublic
-		&& Array.isArray(core.publication_file_path)
-		&& core.publication_file_path.length > 0;
-};
-
-const homepageRecordThumb = (record) => {
-	const firstPath = record?.public_view?.homepage_cover?.image || record?.core?.publication_file_path?.[0] || '';
-	const filename = String(firstPath).split('/').pop();
-	if (!filename || !record?.core?.item_id) return '';
-	return `/api/image/${encodeURIComponent(record.core.item_id)}/${encodeURIComponent(filename)}?variant=thumb`;
-};
-
-const homepageDraftDirty = () => {
-	const saved = state.homepageCurated;
-	const draft = state.homepageDraft;
-	if (!saved || !draft) return false;
-	if (saved.primaryItemId !== draft.primaryItemId) return true;
-	if (Number(saved.maxSelections ?? 3) !== Number(draft.maxSelections ?? 3)) return true;
-	const savedList = saved.selectedItemIds ?? [];
-	const draftList = draft.selectedItemIds ?? [];
-	if (savedList.length !== draftList.length) return true;
-	return savedList.some((id, index) => id !== draftList[index]);
-};
+const renderDraftCenter = () => renderDraftCenterView({ state, escapeHtml, formatDateTime });
+const renderRecoveryCenter = () => renderRecoveryCenterView({ state, escapeHtml, formatDateTime });
+const renderMaintenanceCenter = () => renderMaintenanceCenterView({
+	state, escapeHtml, formatDateTime, statusLabel, recordIsWithdrawn, maintenanceTasksForRecord,
+});
+const homepageDraftDirty = () => isHomepageDraftDirty(state);
 
 const syncHomepageDraftFromSaved = (force = false) => {
 	if (!force && homepageDraftDirty()) return;
@@ -1873,115 +1590,7 @@ const syncHomepageDraftFromSaved = (force = false) => {
 	};
 };
 
-const renderHomepageCenter = () => {
-	const candidates = state.records.filter(isPublicHomepageRecord);
-	const byId = new Map(candidates.map((record) => [record.core.item_id, record]));
-	const draft = state.homepageDraft;
-	const dirty = homepageDraftDirty();
-	const primaryRecord = byId.get(draft.primaryItemId);
-	const selectedRecords = draft.selectedItemIds.map((id) => ({ id, record: byId.get(id) }));
-	const keyword = (draft.search ?? '').trim().toLowerCase();
-	const categoryFilter = draft.category ?? '';
-	const categories = [...new Map(candidates
-		.map((record) => categoryForObjectType(record.core.object_type))
-		.filter(Boolean)
-		.map((cat) => [cat.slug, cat.label]))];
-	const filtered = candidates.filter((record) => {
-		if (categoryFilter && categoryForObjectType(record.core.object_type)?.slug !== categoryFilter) return false;
-		if (!keyword) return true;
-		const haystack = [
-			record.core.item_id,
-			record.core.title,
-			record.public_view?.summary,
-			record.core.date_display,
-			record.core.province,
-			record.core.city,
-			record.core.district,
-		].join(' ').toLowerCase();
-		return haystack.includes(keyword);
-	});
-	const heroCard = primaryRecord ? `<div class="homepage-hero-preview">
-		<div class="homepage-hero-thumb"><img loading="lazy" decoding="async" src="${escapeHtml(homepageRecordThumb(primaryRecord))}" alt="${escapeHtml(primaryRecord.core.title || primaryRecord.core.item_id)}" /></div>
-		<div class="homepage-hero-meta">
-			<div><span class="homepage-status-pill ${dirty ? 'is-dirty' : ''}">${dirty ? '有未发布修改' : '当前线上生效'}</span></div>
-			<h4>${escapeHtml(primaryRecord.core.title || '未命名藏品')}</h4>
-			<small>${escapeHtml(primaryRecord.core.item_id)} · ${escapeHtml(categoryForObjectType(primaryRecord.core.object_type)?.label ?? primaryRecord.core.object_type)} · ${escapeHtml(primaryRecord.core.date_display || '年代未详')}</small>
-			<p>${escapeHtml((primaryRecord.public_view?.summary || '').slice(0, 110) || '将使用该档案第一张公开主图作为首页首屏主封面。')}</p>
-		</div>
-	</div>` : `<div class="empty-state">当前配置的主封面（${escapeHtml(draft.primaryItemId || '未设置')}）不在已公开档案中，请在下方重新挑选一件。</div>`;
-	const selectionRows = selectedRecords.length ? selectedRecords.map(({ id, record }, index) => `<div class="homepage-selection-row">
-		${record ? `<img loading="lazy" decoding="async" src="${escapeHtml(homepageRecordThumb(record))}" alt="${escapeHtml(record.core.title || id)}" />` : '<div class="homepage-selection-missing" aria-hidden="true">未收录</div>'}
-		<div class="homepage-selection-info">
-			<strong>#${index + 1} · ${escapeHtml(record?.core?.title || '当前环境未收录此档案')}</strong>
-			<small>${escapeHtml(id)}${record ? ` · ${escapeHtml(categoryForObjectType(record.core.object_type)?.label ?? record.core.object_type)}` : ' · 本地样例未包含或未公开，线上以完整库为准'}</small>
-		</div>
-		<div class="homepage-selection-controls">
-			<button class="small-button" data-homepage-action="move-up" data-item-id="${escapeHtml(id)}" type="button" ${index === 0 ? 'disabled' : ''}>上移</button>
-			<button class="small-button" data-homepage-action="move-down" data-item-id="${escapeHtml(id)}" type="button" ${index === selectedRecords.length - 1 ? 'disabled' : ''}>下移</button>
-			<button class="small-button is-danger" data-homepage-action="remove-selected" data-item-id="${escapeHtml(id)}" type="button">移出</button>
-		</div>
-	</div>`).join('') : '<div class="empty-state">尚未手动指定首页精选，公开网站会自动挑选其余已公开相册或专题补齐。</div>';
-	const candidateCards = filtered.length ? filtered.map((record) => {
-		const itemId = record.core.item_id;
-		const isPrimary = draft.primaryItemId === itemId;
-		const selectedIndex = draft.selectedItemIds.indexOf(itemId);
-		const isSelected = selectedIndex >= 0;
-		const categoryLabel = categoryForObjectType(record.core.object_type)?.label ?? record.core.object_type;
-		return `<article class="homepage-candidate-card ${isPrimary ? 'is-primary' : isSelected ? 'is-selected' : ''}">
-			<div class="homepage-candidate-thumb">
-				<img loading="lazy" decoding="async" src="${escapeHtml(homepageRecordThumb(record))}" alt="${escapeHtml(record.core.title || itemId)}" />
-				${isPrimary ? '<span class="homepage-candidate-badge">首页主封面</span>' : isSelected ? `<span class="homepage-candidate-badge is-secondary">精选 #${selectedIndex + 1}</span>` : ''}
-			</div>
-			<div class="homepage-candidate-body">
-				<div>
-					<h4>${escapeHtml(record.core.title || '未命名藏品')}</h4>
-					<small>${escapeHtml(itemId)} · ${escapeHtml(categoryLabel)}</small>
-				</div>
-				<div class="homepage-candidate-actions">
-					<button class="small-button ${isPrimary ? 'is-active' : ''}" data-homepage-action="set-primary" data-item-id="${escapeHtml(itemId)}" type="button" ${isPrimary ? 'disabled' : ''}>${isPrimary ? '当前主封面' : '设为主封面'}</button>
-					<button class="small-button ${isSelected ? 'is-active' : ''}" data-homepage-action="toggle-selected" data-item-id="${escapeHtml(itemId)}" type="button" ${isPrimary ? 'disabled title="已作为主封面展示"' : ''}>${isSelected ? '移出精选' : '加入精选'}</button>
-				</div>
-			</div>
-		</article>`;
-	}).join('') : '<div class="empty-state">没有匹配的已公开档案，换个关键词或分类试试。</div>';
-	return `<div class="homepage-center">
-		<section class="homepage-panel" aria-labelledby="homepage-hero-heading">
-			<div class="homepage-panel-head">
-				<div><h3 id="homepage-hero-heading">首页主封面</h3><p>选择一件已公开且带主图的档案作为网站首屏主封面。保存后会自动重新生成公开网站${state.adminMode === 'online' ? '并切换上线' : ''}。</p></div>
-				<div class="homepage-action-bar">
-					<button class="quiet-button" data-homepage-action="reset" type="button" ${dirty ? '' : 'disabled'}>还原当前设置</button>
-					<button class="publish-button" data-homepage-action="save" type="button" ${dirty && primaryRecord ? '' : 'disabled'}>保存并更新网站首页</button>
-				</div>
-			</div>
-			${heroCard}
-		</section>
-		<section class="homepage-panel" aria-labelledby="homepage-selections-heading">
-			<div class="homepage-selection-header">
-				<div><h3 id="homepage-selections-heading" style="margin:0;font-size:1rem;color:#1e293b;">首页精选列表</h3><p style="margin:0.25rem 0 0;font-size:0.82rem;color:#64748b;">优先展示你指定的相册或专题；不足数量时会自动补足。</p></div>
-				<label>首页精选最多展示
-					<select data-homepage-max aria-label="首页精选最多展示数量">
-						${[2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${Number(draft.maxSelections) === n ? 'selected' : ''}>${n} 条</option>`).join('')}
-					</select>
-				</label>
-			</div>
-			<div class="homepage-selection-list">${selectionRows}</div>
-		</section>
-		<section class="homepage-panel" aria-labelledby="homepage-picker-heading">
-			<div class="homepage-panel-head">
-				<div><h3 id="homepage-picker-heading">从已公开档案中挑选</h3><p>仅列出已正式公开且包含发布图片的档案，点击卡片按钮即可切换主封面或加入精选。</p></div>
-			</div>
-			<div class="homepage-picker-toolbar">
-				<input type="search" data-homepage-search value="${escapeHtml(draft.search ?? '')}" placeholder="搜索编号、题名、地点或简介…" aria-label="搜索可选封面档案" />
-				<select data-homepage-category aria-label="按分类筛选可选封面档案">
-					<option value="">全部分类</option>
-					${categories.map(([slug, label]) => `<option value="${escapeHtml(slug)}" ${categoryFilter === slug ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}
-				</select>
-				<span class="homepage-picker-count">共 ${filtered.length} / ${candidates.length} 件可选</span>
-			</div>
-			<div class="homepage-candidate-grid">${candidateCards}</div>
-		</section>
-	</div>`;
-};
+const renderHomepageCenter = () => renderHomepageCenterView({ state, escapeHtml, categoryForObjectType });
 
 const saveHomepageCuratedConfig = async () => {
 	const payload = {
@@ -2971,11 +2580,6 @@ const renderWithdrawnImages = () => {
 		${imageCards ? `<div class="withdrawn-image-grid">${imageCards}</div>` : '<div class="empty-state">这条撤销记录没有可显示的发布图片。</div>'}</section>`;
 };
 
-const translationStateLabel = (value) => ({
-	missing: '未翻译', draft: '草稿', review: '待审核', published: '已审核有效',
-	partial: '部分需复核', stale: '需复核', invalid: '需修正', ineligible: '不能公开',
-}[value] ?? '未翻译');
-
 const adoptTranslationData = (data) => {
 	state.translation.locale = data.locale ?? state.translation.locale ?? 'en';
 	state.translation.data = data;
@@ -3010,74 +2614,14 @@ const loadTranslation = async () => {
 	}
 };
 
-const translationFieldLabel = (key) => {
-	const field = key.split('.').at(-1);
-	const labels = { title: '题名', description: '公开简介', date_display: '年代说明', tags: '检索标签',
-		transcription: '原文译文', source_note: '来源说明', collector_note: '收藏者补充',
-		image_descriptions: '图片说明', physical_location: '保管位置' };
-	return labels[field] ?? fieldLabelOverrides[field] ?? commonDefinition(field)?.name ?? humanFieldLabel(field);
-};
+const translationFieldLabel = (key) => getTranslationFieldLabel(key, {
+	fieldLabelOverrides, commonDefinition, humanFieldLabel,
+});
 
-const translationSourceDisplay = (value) => Array.isArray(value) ? value.join('\n') : String(value ?? '');
-
-const renderTranslationDraftPreview = () => {
-	const { data, draft, previewLocale } = state.translation;
-	if (!data || !draft) return '';
-	const fields = previewLocale !== 'zh-CN' ? draft.fields : data.source.fields;
-	const imageDescriptions = previewLocale !== 'zh-CN' ? draft.image_descriptions : data.source.image_descriptions;
-	const title = fields['core.title'] || (previewLocale === 'th' ? 'ยังไม่มีคำแปลชื่อเรื่อง' : previewLocale === 'en' ? 'Translation not available' : '暂无题名');
-	const description = fields['public_view.description'] || (previewLocale === 'th' ? 'ยังไม่มีคำแปลคำอธิบาย' : previewLocale === 'en' ? 'Description translation not available.' : '暂无简介');
-	const itemId = data.item_id;
-	const firstImage = Object.keys(data.source.image_descriptions ?? {})[0];
-	const image = firstImage ? `<figure><img src="/api/image/${encodeURIComponent(itemId)}/${encodeURIComponent(firstImage.split('/').at(-1))}?variant=preview" alt="${escapeHtml(imageDescriptions[firstImage] || '')}" /><figcaption>${escapeHtml(imageDescriptions[firstImage] || (previewLocale === 'th' ? 'ยังไม่มีคำแปลคำบรรยายภาพ' : previewLocale === 'en' ? 'Image caption translation not available.' : '暂无图片说明'))}</figcaption></figure>` : '';
-	return `<div class="translation-draft-preview" lang="${previewLocale}">
-		<h3>${escapeHtml(title)}</h3><p class="record-id">${escapeHtml(itemId)}</p>${image}
-		<p>${escapeHtml(fields['core.date_display'] || '')}</p><p>${escapeHtml(description)}</p>
-		${Array.isArray(fields['public_view.tags']) ? `<p>${fields['public_view.tags'].map(escapeHtml).join(' · ')}</p>` : ''}
-		${Object.entries(fields).filter(([key]) => !['core.title', 'core.date_display', 'public_view.description', 'public_view.tags'].includes(key)).map(([key, value]) => `<dl><dt>${escapeHtml(translationFieldLabel(key))}</dt><dd>${escapeHtml(translationSourceDisplay(value))}</dd></dl>`).join('')}
-	</div>`;
-};
-
-const renderTranslationBody = () => {
-	if (state.isNew || !state.current?._admin?.hasOfficial || state.current?._admin?.officialRecordStatus !== 'ACT') {
-		return '<div class="empty-state">请先按原有字段、图片和隐私流程发布中文档案，再维护它的译文内容。译文面板不会把中文草稿或私密字段带入公开网站。</div>';
-	}
-	const view = state.translation;
-	if (view.error) return `<div class="empty-state"><p>${escapeHtml(view.error)}</p><button class="quiet-button" type="button" data-translation-action="reload">重新读取</button></div>`;
-	if (!view.data) {
-		if (!view.loading) void loadTranslation();
-		return '<div class="empty-state">正在读取当前公开中文内容和译文版本…</div>';
-	}
-	const { data, draft } = view;
-	const fieldEntries = Object.entries(data.source.fields ?? {});
-	const imageEntries = Object.entries(data.source.image_descriptions ?? {});
-	const stale = new Set([...data.stale_fields, ...data.stale_images.map((key) => `image:${key}`)]);
-	const renderRow = ([key, value], isImage = false) => {
-		const token = isImage ? `image:${key}` : key;
-		const translation = isImage ? draft.image_descriptions[key] : draft.fields[key];
-		const needsReview = stale.has(token);
-		const label = isImage ? `图片说明 · ${key.split('/').at(-1)}` : translationFieldLabel(key);
-		return `<section class="translation-row${needsReview ? ' needs-review' : ''}">
-			<div class="translation-source"><strong>${escapeHtml(label)}</strong><span>当前公开中文原文</span><p>${escapeHtml(translationSourceDisplay(value))}</p></div>
-			<div class="translation-control"><label>译文${Array.isArray(value) ? `（${value.length} 项，每行一项，顺序与原文一致）` : ''}
-		<textarea lang="${view.locale ?? 'en'}" rows="${String(value).length > 160 ? '5' : '3'}" maxlength="${isImage ? '2000' : '100000'}" data-translation-field="${escapeHtml(key)}" data-translation-image="${isImage}" data-translation-array="${Array.isArray(value)}">${escapeHtml(translationSourceDisplay(translation))}</textarea></label>
-			${needsReview ? `<label class="translation-reconfirm"><input type="checkbox" data-translation-confirm="${escapeHtml(token)}" ${view.confirmed.has(token) ? 'checked' : ''}/> 中文来源已变化；我已重新对照此项译文</label>` : ''}
-			</div></section>`;
-	};
-	return `<div class="translation-panel">
-		<section class="form-section"><h3>译文内容 · ${escapeHtml(translationStateLabel(data.state))}</h3>
-		<p>这里只翻译当前已经公开的文字。编号、图片、日期数值、分类代码、隐私与下载权限仍由中文档案管理。</p>
-		<p class="translation-state" role="status">${view.dirty ? '有未保存的译文修改' : data.has_draft ? '译文草稿已保存，网站继续使用上次已审核版本' : `网站译文状态：${translationStateLabel(data.published_state)}`}</p>
-		${stale.size ? '<p class="field-error">标记项的中文来源已经变化。对应旧译文不会公开，请改译或逐项复核后保存。</p>' : ''}
-		<div class="translation-actions"><button type="button" class="quiet-button" data-translation-action="save">保存译文草稿</button><button type="button" class="quiet-button" data-translation-action="review">保存并标记待审核</button><button type="button" class="quiet-button" data-translation-action="reload">刷新中文来源</button>
-		<a class="quiet-button" href="${escapeHtml(publicPreviewUrl(`/archive/${encodeURIComponent(data.item_id)}/`))}" target="_blank" rel="noopener">查看中文页面</a><a class="quiet-button" href="${escapeHtml(publicPreviewUrl(`/${view.locale ?? 'en'}/archive/${encodeURIComponent(data.item_id)}/`))}" target="_blank" rel="noopener">查看已发布译文页面</a></div></section>
-		${fieldEntries.map((entry) => renderRow(entry)).join('')}
-		${imageEntries.map((entry) => renderRow(entry, true)).join('')}
-		<section class="form-section"><h3>原文翻译说明</h3><label>涉及原文转录的译文内容属于 <select data-translation-kind><option value="none" ${draft.transcription_kind === 'none' ? 'selected' : ''}>未翻译原文</option><option value="full" ${draft.transcription_kind === 'full' ? 'selected' : ''}>完整译文</option><option value="summary" ${draft.transcription_kind === 'summary' ? 'selected' : ''}>译文摘要（不冒充全文）</option></select></label><p>原件图片和中文转录保留原始语言。“约”“待考”“推测”等不确定性必须保留，不能新增人物身份或未确认事实。</p></section>
-		<details class="form-section"><summary>查看译文草稿预览</summary><p>预览仅供维护核对；未审核草稿不会进入网站。</p><div class="translation-actions"><button class="quiet-button" type="button" data-translation-preview="zh-CN">中文</button><button class="quiet-button" type="button" data-translation-preview="${view.locale ?? 'en'}">${view.locale === 'th' ? 'ไทย' : 'English'}</button><button class="quiet-button" type="button" data-translation-action="refresh-preview">刷新预览</button></div>${renderTranslationDraftPreview()}</details>
-		<section class="form-section"><h3>审核并发布译文</h3><label class="translation-reconfirm"><input type="checkbox" data-translation-publish-confirm/> 我已逐项对照公开原文，核对事实、不确定性、脱敏范围，并确认这些译文可以公开。</label><p>先保存草稿，再审核发布。系统仍须完成正式构建和安全发布，失败会恢复上次有效译文。</p><button type="button" class="publish-button" data-translation-action="publish">审核并发布译文</button></section>
-	</div>`;
-};
+const renderTranslationBody = () => renderTranslationBodyView({
+	state, escapeHtml, publicPreviewUrl, loadTranslation,
+	fieldLabelOverrides, commonDefinition, humanFieldLabel,
+});
 
 const saveEnglishTranslation = async (status = 'draft') => {
 	const view = state.translation;
@@ -3637,161 +3181,10 @@ const renderContentQualityPanel = (warnings, title = '内容质量提示') => `<
 	${warnings.length ? `<ul>${warnings.map((warning) => `<li><button class="issue-button" data-issue-tab="${escapeHtml(warning.tab)}" data-issue-field="${escapeHtml(warning.field)}" type="button">${escapeHtml(warning.message)}</button></li>`).join('')}</ul>` : '<p>当前未发现明显的题名、简介或图片说明质量问题。</p>'}
 </section>`;
 
-// —— 发布前真实预览 ————————————————————————————————————————————
-// 以下函数逐条对应正式网站的实现，保证预览与访客页面一致：
-//   site/src/data/archive-view.ts       → pvCreateRecordView / pvSpecificMetadataFacts / pvDisplayCode
-//   site/src/data/archive-rights.ts     → pvPublicUsagePolicy
-//   site/src/data/archive-categories.ts → pvCategorySlug
-//   site/src/pages/archive/[id].astro   → renderPreview 输出的页面结构与样式
-// 正式页面的展示规则变化时，需要同步修改这里。
-
-const pvHasText = (value) => typeof value === 'string' && value.trim().length > 0;
-const pvUniqueText = (values) => [...new Set(values.filter(pvHasText).map((value) => value.trim()))];
-
+// —— 发布前真实预览（渲染实现在 admin-preview-renderer.mjs）——————————
 let pvCodeIndex = null;
-const pvCodeEntry = (code) => {
-	if (!pvHasText(code)) return undefined;
-	if (!pvCodeIndex) {
-		pvCodeIndex = new Map();
-		for (const entries of state.dictionary.values()) {
-			for (const entry of entries) if (!pvCodeIndex.has(entry.code)) pvCodeIndex.set(entry.code, entry);
-		}
-	}
-	return pvCodeIndex.get(code.trim());
-};
-const pvCodeLabel = (code) => pvCodeEntry(code)?.label ?? code;
-const pvDisplayCode = (code) => (pvHasText(code) ? `${pvCodeLabel(code)}（${code.trim()}）` : '');
-const pvTypeLabel = (type) => pvCodeLabel(type);
-const pvIsPublished = (record) =>
-	record.core.record_status === 'ACT' && record.core.use_status === 'U3' && record.core.privacy_level === 'G';
-const pvDecade = (dateDisplay) => {
-	return getDecade(dateDisplay);
-};
-
-// 对应 createArchiveRecordView；gallery 传入时用编辑器当前图片（含未保存草稿图）替代正式发布路径。
-const pvCreateRecordView = (record, gallery = null) => {
-	const core = record.core;
-	const publicView = record.public_view ?? {};
-	const dateDisplay = core.date_display?.trim() ?? '';
-	// 地点只有 core 结构化字段一个填写位置，展示文字和筛选值都由它推导。
-	const placeFilters = pvUniqueText([
-		core.country, core.province, core.city, core.district, core.street_town, core.specific_place,
-	]);
-	const placeDisplay = placeFilters.join(' / ');
-	const images = gallery ? gallery.map((image) => image.previewUrl) : pvUniqueText(core.publication_file_path ?? []);
-	const maintainedDescriptions = publicView.image_descriptions ?? [];
-	const fallbackDescription = (index) => {
-		const title = core.title?.trim() || '藏品';
-		const source = gallery ? (gallery[index]?.filename ?? '') : (images[index] ?? '');
-		const filename = source.split('/').at(-1)?.toLocaleLowerCase('en-US') ?? '';
-		if (images.length === 1) return `${title}的档案图片`;
-		if (filename.startsWith('front-')) return `${title}，正面`;
-		if (filename.startsWith('back-')) return `${title}，背面`;
-		return `${title}，细节图 ${index + 1}`;
-	};
-	const imageDescriptions = images.map((_, index) => {
-		const maintained = gallery ? gallery[index]?.description?.trim() : maintainedDescriptions[index]?.trim();
-		return maintained || fallbackDescription(index);
-	});
-	return {
-		record,
-		id: core.item_id,
-		collectionCode: core.collection_code?.trim() ?? '',
-		title: core.title,
-		objectType: core.object_type,
-		typeLabel: pvTypeLabel(core.object_type),
-		dateDisplay,
-		decade: pvDecade(dateDisplay),
-		placeDisplay,
-		placeFilters,
-		description: publicView.description?.trim() ?? '',
-		transcription: publicView.transcription?.trim() ?? '',
-		tags: pvUniqueText(publicView.tags ?? []),
-		images,
-		imageDescriptions,
-	};
-};
-
-const pvFormatValue = (value, includeCodes) => {
-	if (Array.isArray(value)) {
-		return value.map((entry) => pvFormatValue(entry, includeCodes)).filter(Boolean).join('、');
-	}
-	if (typeof value === 'number') return String(value);
-	if (typeof value !== 'string' || value.trim() === '') return '';
-	const trimmed = value.trim();
-	const entry = pvCodeEntry(trimmed);
-	return entry ? (includeCodes ? `${entry.label}（${entry.code}）` : entry.label) : trimmed;
-};
-
-const pvSpecificMetadataFacts = (record, { includeCodes = false } = {}) => {
-	const definitions = state.standards?.dimensions?.[record.metadata?.schema]?.dimensions ?? [];
-	const visitorFirstFields = new Set(['people', 'body_transcription', 'message_transcription', 'transcription']);
-	const values = record.metadata?.dimensions ?? {};
-	return definitions.flatMap((definition) => {
-		const dimensionValue = values[definition.dimension_code];
-		if (!dimensionValue) return [];
-		const formattedValues = (definition.fields ?? [])
-			.map((field) => (visitorFirstFields.has(field) ? '' : pvFormatValue(dimensionValue[field], includeCodes)))
-			.filter(Boolean);
-		if (!formattedValues.length) return [];
-		return [{
-			label: definition.name,
-			value: formattedValues.join('；'),
-			code: includeCodes ? definition.dimension_code : undefined,
-		}];
-	});
-};
-
-// 对应 archive-rights.ts 的公开使用政策。
-const pvUsagePolicies = {
-	PD: {
-		canDownloadPublicationCopy: true,
-		title: '可下载网页发布副本',
-		description: '这件档案已核验为公版或无著作权限制，可下载网站使用的压缩发布副本。',
-		attribution: '转载或研究引用时，建议保留题名、永久编号与“老旧默片”来源。',
-	},
-	LIC: {
-		canDownloadPublicationCopy: false,
-		title: '已获展示许可，暂不开放下载',
-		description: '现有许可足以支持网页展示，但下载与再利用范围没有单独确认。',
-		attribution: '如需使用，请先核对具体许可范围，并在引用中保留题名、永久编号与来源。',
-	},
-	OWN: {
-		canDownloadPublicationCopy: false,
-		title: '持有实物，暂不开放下载',
-		description: '持有实物不等同于拥有著作权，因此网站不主动提供图片下载。',
-		attribution: '页面可用于浏览和规范引用，不代表授权复制或再发布。',
-	},
-	RES: {
-		canDownloadPublicationCopy: false,
-		title: '权利受限，不提供下载',
-		description: '这件档案存在明确的合同、隐私或著作权限制。',
-		attribution: '页面内容仅供当前公开展示范围内浏览。',
-	},
-	UNK: {
-		canDownloadPublicationCopy: false,
-		title: '权利尚未核验，不提供下载',
-		description: '在权利情况明确前，网站只提供在线浏览和规范引用。',
-		attribution: '公开展示不等于授权复制、下载或再发布。',
-	},
-};
-const pvPublicUsagePolicy = (rightsStatus) => {
-	const normalizedStatus = rightsStatus?.trim() || 'UNK';
-	const policy = pvUsagePolicies[normalizedStatus] ?? pvUsagePolicies.UNK;
-	return { statusLabel: pvCodeEntry(normalizedStatus)?.label ?? '权利不明', ...policy };
-};
-
-const pvCategorySlug = (objectType) =>
-	objectTypeCategories().find((category) => (category.object_types ?? []).includes(objectType))?.slug;
-const pvCategoryLabel = (slug) =>
-	objectTypeCategories().find((category) => category.slug === slug)?.label ?? '';
-const pvImageRole = (description, index) =>
-	['正面', '背面', '封面', '内页', '全景', '细节'].find((role) => description.includes(role)) ?? `图片 ${index + 1}`;
-const pvFormatDisplayDate = (value) => {
-	const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-	return match ? `${match[1]}年${Number(match[2])}月${Number(match[3])}日` : value?.trim() ?? '';
-};
-const pvNormalizePlaceLabel = (value) => value.trim().replace(/[省市区县]$/, '');
+const pvCodeEntry = (code) => getPreviewCodeEntry(state, code);
+const pvDisplayCode = (code) => getPreviewDisplayCode(state, code);
 
 // —— 发布前变更对照 ————————————————————————————————————————————
 // 只对照编辑器实际维护的字段：发布时服务器派生的地点显示文字、地点筛选值
@@ -3914,328 +3307,12 @@ const renderPublicationChangeReview = (title = '本次修改对照') => {
 };
 
 const renderPreview = () => {
-	const record = state.current;
-	const issues = currentPreviewIssues();
-	const qualityWarnings = contentQualityWarnings();
-	const isLetter = record.core.object_type === 'LET';
-	const view = pvCreateRecordView(record, state.images);
-	const currentCategorySlug = pvCategorySlug(view.objectType);
-	const currentCategoryLabel = pvCategoryLabel(currentCategorySlug);
-	const hasPublicTranscription = pvHasText(view.transcription);
-	const hasPublicOriginal = view.images.length > 0;
-	const initialLetterMode = hasPublicTranscription ? 'text' : 'original';
-	const letterReadingModes = [
-		hasPublicTranscription ? { value: 'text', label: '文字阅读' } : undefined,
-		hasPublicTranscription && hasPublicOriginal ? { value: 'compare', label: '原件对照' } : undefined,
-		hasPublicOriginal ? { value: 'original', label: '只看原件' } : undefined,
-	].filter(Boolean);
-	const compactFacts = (facts) => facts.filter((fact) => pvHasText(fact.value));
-	const joinText = (value) => (value ?? []).filter(pvHasText).join('、');
-	const archiveFilterHref = (name, value) => publicPreviewUrl(`/archive/?${name}=${encodeURIComponent(value)}`);
-	const recordUrl = publicPreviewUrl(`/archive/${encodeURIComponent(view.id || '')}/`);
-	// “地点”行的同地点链接取最能定位的一层结构化地点（优先市级），含“未知”的层级跳过。
-	const placeLinkLevels = ['city', 'district', 'street_town', 'specific_place', 'province', 'country'];
-	const preferredPlace = placeLinkLevels
-		.map((field) => record.core[field]?.trim())
-		.find((value) => value && !value.includes('未知'));
-	const preferredPlaceFilter = preferredPlace
-		? view.placeFilters.find((place) => place === preferredPlace)
-			?? view.placeFilters.find((place) => pvNormalizePlaceLabel(place) === pvNormalizePlaceLabel(preferredPlace))
-		: undefined;
-	const basicFacts = compactFacts([
-		{ label: '类型', value: view.typeLabel, href: currentCategorySlug ? archiveFilterHref('category', currentCategorySlug) : '' },
-		{ label: '年代', value: view.dateDisplay, href: view.decade ? archiveFilterHref('decade', view.decade) : '' },
-		{ label: '地点', value: view.placeDisplay, href: preferredPlaceFilter ? archiveFilterHref('place', preferredPlaceFilter) : '' },
-		{ label: '人物', value: joinText(record.core.people) },
-	]);
-	const codeStatusFact = (label, code) => {
-		if (!code) return undefined;
-		const entry = pvCodeEntry(code);
-		return { label, value: entry?.label ?? code, description: entry?.definition ?? '以当前档案记录为准。' };
-	};
-	const recordStatusFacts = [
-		codeStatusFact('研究状态', record.core.research_status),
-		codeStatusFact('证据等级', record.core.evidence_level),
-		record.core.updated_date
-			? { label: '最后更新', value: pvFormatDisplayDate(record.core.updated_date), description: '公开档案最近一次修改的日期。' }
-			: undefined,
-	].filter(Boolean);
-	const specificFacts = pvSpecificMetadataFacts(record);
-	const researchManagementFacts = compactFacts([
-		{ label: '永久编号', value: view.id },
-		{ label: '收藏品编码', value: view.collectionCode },
-		{ label: '对象类型', value: view.typeLabel, code: record.core.object_type },
-		{ label: '获得方式', value: pvDisplayCode(record.core.acquisition_method) },
-		{ label: '来源地点', value: record.core.source_place ?? '' },
-		{ label: '研究状态', value: pvDisplayCode(record.core.research_status) },
-		{ label: '证据等级', value: pvDisplayCode(record.core.evidence_level) },
-		{ label: '数字化状态', value: pvDisplayCode(record.core.digitization_status) },
-		{ label: '转录状态', value: pvDisplayCode(record.core.transcription_status) },
-		{ label: '备份状态', value: pvDisplayCode(record.core.backup_status) },
-		{ label: '保存等级', value: pvDisplayCode(record.core.condition_grade) },
-		{ label: '隐私等级', value: pvDisplayCode(record.core.privacy_level) },
-		{ label: '权利状态', value: pvDisplayCode(record.core.rights_status) },
-		{ label: '利用状态', value: pvDisplayCode(record.core.use_status) },
-		{ label: '档案状态', value: pvDisplayCode(record.core.record_status) },
-		...specificFacts.map((fact) => ({ label: `专属信息 · ${fact.label}`, value: fact.value })),
-	]);
-	const galleryImages = view.images.map((src, index) => ({
-		src,
-		description: view.imageDescriptions[index],
-		role: pvImageRole(view.imageDescriptions[index], index),
-	}));
-	const galleryItemsJson = escapeHtml(JSON.stringify(galleryImages));
-	const revisionNote = record.public_view?.revision_note?.trim() ?? '';
-	const hasNarrativeContent = (!isLetter && hasPublicTranscription) || pvHasText(record.core.provenance_notes);
-	const usagePolicy = pvPublicUsagePolicy(record.core.rights_status);
-	const downloadableImages = usagePolicy.canDownloadPublicationCopy
-		? view.images.map((source, index) => ({
-			source,
-			description: view.imageDescriptions[index],
-			filename: `${view.id || 'draft'}-${String(index + 1).padStart(2, '0')}.jpg`,
-		}))
-		: [];
-	// 对应正式页面“沿着线索继续看”：共同标签 4 分、共同地点 3 分、同年代 2 分、同分类 2 分、跨类型 0.25 分，取前 3 条。
-	const relatedRecords = state.records
-		.filter(pvIsPublished)
-		.filter((candidate) => candidate.core.item_id !== view.id)
-		.map((candidate) => {
-			const candidateView = pvCreateRecordView(candidate);
-			const sharedTags = candidateView.tags.filter((tag) => view.tags.includes(tag));
-			const sharedPlaces = candidateView.placeFilters.filter((place) => view.placeFilters.includes(place));
-			const sameDecade = Boolean(view.decade && candidateView.decade === view.decade);
-			const sameCategory = Boolean(currentCategorySlug && pvCategorySlug(candidateView.objectType) === currentCategorySlug);
-			const reasons = [
-				sharedTags.length ? `共同线索：${sharedTags.slice(0, 2).join('、')}` : '',
-				sharedPlaces.length ? `关联地点：${sharedPlaces.slice(0, 2).join('、')}` : '',
-				sameDecade ? `同属${view.decade}年代` : '',
-				sameCategory ? `同属${currentCategoryLabel || '相近类型'}` : '',
-			].filter(Boolean);
-			const score = sharedTags.length * 4 + sharedPlaces.length * 3 + Number(sameDecade) * 2
-				+ Number(sameCategory) * 2 + Number(candidateView.objectType !== view.objectType) * 0.25;
-			return { view: candidateView, score, reason: reasons[0] ?? '', cover: recordImages(candidate)[0]?.previewUrl ?? '' };
-		})
-		.filter((entry) => entry.score > 0 && entry.reason)
-		.sort((left, right) => right.score - left.score || left.view.title.localeCompare(right.view.title, 'zh-CN'))
-		.slice(0, 3);
-
-	const galleryMarkup = galleryImages.length ? `
-		<div class="record-gallery" data-record-gallery data-gallery-index="0"
-			data-gallery-items="${galleryItemsJson}" aria-label="档案图片">
-			<figure class="record-image">
-				<button class="record-image-open" type="button" data-gallery-open aria-label="放大查看：${escapeHtml(galleryImages[0].description)}">
-					<img data-gallery-main src="${escapeHtml(galleryImages[0].src)}" alt="${escapeHtml(galleryImages[0].description)}" />
-					<span class="record-image-hint">放大查看</span>
-				</button>
-				<figcaption>
-					<span class="record-image-caption"><strong data-gallery-role>${escapeHtml(galleryImages[0].role)}</strong><span data-gallery-caption>${escapeHtml(galleryImages[0].description)}</span></span>
-					<small data-gallery-counter>第 1 张，共 ${galleryImages.length} 张</small>
-				</figcaption>
-			</figure>
-			${galleryImages.length > 1 ? `
-			<div class="record-gallery-controls" aria-label="切换当前档案图片">
-				<button class="gallery-step gallery-step-previous" type="button" data-gallery-previous-inline><span aria-hidden="true">←</span> 上一张</button>
-				<span>点击主图可进入大图查看</span>
-				<button class="gallery-step gallery-step-next" type="button" data-gallery-next-inline>下一张 <span aria-hidden="true">→</span></button>
-			</div>
-			<div class="record-thumbnails" aria-label="切换档案图片">
-				${galleryImages.map((image, index) => `
-				<button type="button" aria-label="查看第 ${index + 1} 张图片：${escapeHtml(image.description)}" aria-current="${index === 0 ? 'true' : 'false'}" data-gallery-thumbnail data-gallery-index="${index + 1}">
-					<img src="${escapeHtml(image.src)}" alt="" loading="lazy" /><span>${escapeHtml(image.role)}</span>
-				</button>`).join('')}
-			</div>` : ''}
-			<dialog class="record-lightbox" data-gallery-lightbox aria-label="放大查看档案图片">
-				<div class="lightbox-shell">
-					<button class="lightbox-close" type="button" data-gallery-close aria-label="关闭放大图片">关闭 ×</button>
-					${galleryImages.length > 1 ? '<button class="lightbox-previous" type="button" data-gallery-previous aria-label="查看上一张图片"><span aria-hidden="true">←</span><small>上一张</small></button>' : ''}
-					<figure class="lightbox-figure">
-						<img data-lightbox-main src="${escapeHtml(galleryImages[0].src)}" alt="${escapeHtml(galleryImages[0].description)}" />
-						<figcaption>
-							<span class="lightbox-caption-copy"><strong data-lightbox-role>${escapeHtml(galleryImages[0].role)}</strong><span data-lightbox-caption>${escapeHtml(galleryImages[0].description)}</span></span>
-							<small data-lightbox-counter>第 1 张，共 ${galleryImages.length} 张</small>
-						</figcaption>
-					</figure>
-					${galleryImages.length > 1 ? '<button class="lightbox-next" type="button" data-gallery-next aria-label="查看下一张图片"><span aria-hidden="true">→</span><small>下一张</small></button>' : ''}
-				</div>
-			</dialog>
-		</div>` : '';
-
-	const letterHeader = isLetter ? `
-		<header class="letter-reading-header">
-			<div><h2>信件阅读</h2></div>
-			${letterReadingModes.length > 1 ? `
-			<div class="letter-reading-modes" role="group" aria-label="选择信件查看方式">
-				${letterReadingModes.map((mode) => `<button type="button" data-letter-mode-select="${escapeHtml(mode.value)}" aria-pressed="${String(mode.value === initialLetterMode)}">${escapeHtml(mode.label)}</button>`).join('')}
-			</div>` : ''}
-			<p class="letter-reading-introduction">${hasPublicTranscription
-				? '请对照原件核对电子文字的内容、段落和换行。'
-				: '这封信暂未提供电子文字，当前仅展示原件发布副本。'}</p>
-		</header>` : '';
-	const letterTranscription = isLetter && hasPublicTranscription ? `
-		<article class="letter-transcription" aria-labelledby="letter-transcription-heading">
-			<header>
-				<div><h2 id="letter-transcription-heading">电子文字</h2></div>
-				${record.core.transcription_status && record.core.transcription_status !== 'TX0' ? `<span>${escapeHtml(pvCodeLabel(record.core.transcription_status))}</span>` : ''}
-			</header>
-			<div class="letter-transcription-text">${escapeHtml(view.transcription)}</div>
-			<footer><span>〔不清〕表示原件难以辨认</span><span>□ 表示原件文字缺失</span></footer>
-		</article>` : '';
-
-	const pageMarkup = `
-	<article class="record-page">
-		<nav class="record-breadcrumb" aria-label="面包屑（预览示意，正式页面可点击）">
-			<span class="breadcrumb-link">首页</span><span class="breadcrumb-sep" aria-hidden="true">/</span>
-			<span class="breadcrumb-link">档案</span>
-			${currentCategoryLabel ? `<span class="breadcrumb-sep" aria-hidden="true">/</span><span class="breadcrumb-link">${escapeHtml(currentCategoryLabel)}</span>` : ''}
-			<span class="breadcrumb-sep" aria-hidden="true">/</span>
-			<span class="breadcrumb-current">${escapeHtml(view.title || '未命名藏品')}</span>
-		</nav>
-		<span class="back-link ui-text-link">← 返回档案</span>
-		${renderPublicationChangeReview()}
-		<header class="record-heading">
-			<p class="section-mark">${escapeHtml(view.typeLabel)}</p>
-			<h1>${escapeHtml(view.title || '未命名藏品')}</h1>
-			${pvHasText(view.description) ? `<p class="record-lead">${escapeHtml(view.description)}</p>` : ''}
-		</header>
-		<div class="record-sheet ${isLetter ? 'record-sheet--letter' : ''}" ${isLetter ? `data-letter-reader="true" data-letter-mode="${escapeHtml(initialLetterMode)}"` : ''}>
-			${letterHeader}
-			${letterTranscription}
-			${galleryMarkup}
-			<section class="record-basic-information" aria-labelledby="preview-basic-heading">
-				<h2 class="facts-heading" id="preview-basic-heading">基本信息</h2>
-				<dl class="record-facts">
-					${basicFacts.map((fact) => `<div><dt>${escapeHtml(fact.label)}</dt><dd>${fact.href
-						? `<a class="fact-filter-link" href="${escapeHtml(fact.href)}" target="_blank" rel="noopener">${escapeHtml(fact.value)}<small>查看相关档案 →</small></a>`
-						: escapeHtml(fact.value)}</dd></div>`).join('')}
-				</dl>
-			</section>
-		</div>
-		${recordStatusFacts.length ? `
-		<aside class="record-status" aria-labelledby="preview-status-heading">
-			<div class="record-status-heading"><div><h2 id="preview-status-heading">资料状态</h2></div>
-				<a href="${escapeHtml(publicPreviewUrl('/about/#research'))}" target="_blank" rel="noopener">了解整理与判断方式 →</a></div>
-			<dl>${recordStatusFacts.map((fact) => `<div><dt>${escapeHtml(fact.label)}</dt><dd>${escapeHtml(fact.value)}<small>${escapeHtml(fact.description)}</small></dd></div>`).join('')}</dl>
-			${pvHasText(revisionNote) ? `<div class="record-revision-note"><strong>最近修订</strong><p>${escapeHtml(revisionNote)}</p></div>` : ''}
-		</aside>` : ''}
-		<div class="record-notes">
-			${hasNarrativeContent ? `
-			<section class="record-section" aria-labelledby="preview-description-heading">
-				<h2 id="preview-description-heading">${isLetter ? '流传与来源' : '故事与原文'}</h2>
-				<div class="section-content">
-					${pvHasText(record.core.provenance_notes) ? `<div class="subsection"><h3>流传线索</h3><p>${escapeHtml(record.core.provenance_notes)}</p></div>` : ''}
-					${!isLetter && hasPublicTranscription ? `<div class="subsection"><h3>原文 / 转录</h3><p class="transcription">${escapeHtml(view.transcription)}</p></div>` : ''}
-				</div>
-			</section>` : ''}
-			${view.tags.length ? `
-			<section class="record-section" aria-labelledby="preview-tags-heading">
-				<h2 id="preview-tags-heading">标签</h2>
-				<div class="section-content"><ul class="record-tags">
-					${view.tags.map((tag) => `<li><a href="${escapeHtml(archiveFilterHref('tag', tag))}" target="_blank" rel="noopener">${escapeHtml(tag)}</a></li>`).join('')}
-				</ul></div>
-			</section>` : ''}
-			${specificFacts.length ? `
-			<section class="record-section" aria-labelledby="preview-specific-heading">
-				<h2 id="preview-specific-heading">藏品细节</h2>
-				<dl class="section-facts">${specificFacts.map((fact) => `<div><dt>${escapeHtml(fact.label)}</dt><dd>${escapeHtml(fact.value)}</dd></div>`).join('')}</dl>
-			</section>` : ''}
-			${researchManagementFacts.length ? `
-			<details class="management-information">
-				<summary><span>更多信息</span><small>研究用元数据 · ${researchManagementFacts.length} 项 · 包含编号与技术代码</small></summary>
-				<dl class="section-facts">${researchManagementFacts.map((fact) => `<div><dt>${escapeHtml(fact.label)}${fact.code ? `<small>${escapeHtml(fact.code)}</small>` : ''}</dt><dd>${escapeHtml(fact.value)}</dd></div>`).join('')}</dl>
-			</details>` : ''}
-		</div>
-		${relatedRecords.length ? `
-		<section class="record-related" aria-labelledby="preview-related-heading">
-			<div class="record-related-heading"><h2 id="preview-related-heading">沿着线索继续看</h2><span>根据共同标签、地点、年代或分类自动关联。</span></div>
-			<div class="record-related-grid">${relatedRecords.map((entry) => `
-				<a href="${escapeHtml(publicPreviewUrl(`/archive/${encodeURIComponent(entry.view.id)}/`))}" target="_blank" rel="noopener">
-					<figure>${entry.cover ? `<img src="${escapeHtml(entry.cover)}" alt="${escapeHtml(entry.view.imageDescriptions[0] ?? '')}" loading="lazy" />` : ''}</figure>
-					<div><small>${escapeHtml(entry.reason)}</small><strong>${escapeHtml(entry.view.title)}</strong><span>${escapeHtml(entry.view.typeLabel)} · ${escapeHtml(entry.view.dateDisplay)}</span></div>
-				</a>`).join('')}
-			</div>
-		</section>` : ''}
-		<section class="record-usage" aria-labelledby="preview-usage-heading">
-			<div class="record-usage-heading"><h2 id="preview-usage-heading">使用与下载</h2></div>
-			<div class="record-usage-content">
-				<div class="record-usage-summary">
-					<span>权利状态 · ${escapeHtml(usagePolicy.statusLabel)}</span>
-					<strong>${escapeHtml(usagePolicy.title)}</strong>
-					<p>${escapeHtml(usagePolicy.description)}</p>
-					<small>${escapeHtml(usagePolicy.attribution)}</small>
-				</div>
-				${downloadableImages.length ? `
-				<div class="record-downloads" aria-label="可下载的网页发布副本">
-					${downloadableImages.map((image, index) => `<a class="ui-action ui-action--primary" href="${escapeHtml(image.source)}" download="${escapeHtml(image.filename)}">下载发布副本 ${downloadableImages.length > 1 ? index + 1 : ''}<small>${escapeHtml(image.description)}</small></a>`).join('')}
-					<p>下载内容是网站使用的压缩发布副本，不是原始扫描件或档案主文件。</p>
-				</div>` : ''}
-			</div>
-		</section>
-		<section class="record-citation" aria-labelledby="preview-citation-heading" data-record-citation
-			data-record-title="${escapeHtml(view.title || '未命名藏品')}" data-record-identifier="${escapeHtml(view.id || '尚未生成')}" data-record-url="${escapeHtml(recordUrl)}">
-			<div class="record-citation-heading"><h2 id="preview-citation-heading">引用与分享</h2></div>
-			<div class="record-citation-content">
-				<p class="citation-preview">《${escapeHtml(view.title || '未命名藏品')}》（${escapeHtml(view.id || '尚未生成')}），老旧默片。复制时会自动补充当前页面地址和访问日期。</p>
-				<div class="citation-actions">
-					<button class="ui-action ui-action--secondary" type="button" data-copy-record-link>复制页面链接</button>
-					<button class="ui-action ui-action--secondary" type="button" data-copy-record-citation>复制规范引用</button>
-				</div>
-				<p class="citation-feedback" role="status" aria-live="polite" data-citation-feedback></p>
-			</div>
-		</section>
-		<p class="preview-neighbors-note">正式发布后，页面底部还会按同类已发布档案自动出现“上一件 / 下一件”导航；顺序由正式发布数据决定，不在预览中模拟。</p>
-	</article>`;
-
-	const mobile = isMobileLayout();
-	return `<div class="preview-shell">
-	<div class="preview-main">
-		<div class="preview-toolbar">
-			<div class="preview-toolbar-copy"><strong>发布前预览</strong>
-				<span>核对访客将看到的文字、图片和顺序。预览不会公开草稿。</span></div>
-			<div class="preview-viewport-toggle" role="group" aria-label="切换预览设备">
-				<button type="button" data-preview-viewport="desktop" aria-pressed="${!mobile}">电脑</button>
-				<button type="button" data-preview-viewport="mobile" aria-pressed="${mobile}">手机</button>
-			</div>
-		</div>
-		<div class="preview-viewport ${mobile ? 'is-mobile' : 'is-desktop'}" data-preview-viewport-shell>
-			<div class="preview-frame pv-site">${pageMarkup}</div>
-		</div>
-	</div>
-	<aside class="check-panel"><h4>发布前缺失项</h4>
-		<p>点击一项可回到相应位置处理。预览不会把草稿公开。</p>
-		${issues.length ? `<ul class="issue-list">${issues.map((issue) => `<li><button class="issue-button" data-issue-tab="${escapeHtml(issue.tab)}" data-issue-field="${escapeHtml(issue.field ?? '')}" type="button">${escapeHtml(issue.message)}</button></li>`).join('')}</ul>`
-			: `<div class="check-complete">${currentVersionPublished() ? '当前档案已发布。' : '字段、图片与隐私检查均已通过，可以正式发布。'}</div>`}
-		${renderContentQualityPanel(qualityWarnings)}
-	</aside></div>`;
-};
-
-// 预览内的画廊交互：与正式页面同一套切换逻辑（缩略图、上一张／下一张、灯箱）。
-const previewGallerySelect = (gallery, index) => {
-	const items = JSON.parse(gallery.dataset.galleryItems ?? '[]');
-	if (!items.length) return;
-	const active = ((index % items.length) + items.length) % items.length;
-	gallery.dataset.galleryIndex = String(active);
-	const item = items[active];
-	const counterText = `第 ${active + 1} 张，共 ${items.length} 张`;
-	const mainImage = gallery.querySelector('[data-gallery-main]');
-	if (mainImage) { mainImage.src = item.src; mainImage.alt = item.description; }
-	const openButton = gallery.querySelector('[data-gallery-open]');
-	openButton?.setAttribute('aria-label', `放大查看：${item.description}`);
-	const caption = gallery.querySelector('[data-gallery-caption]');
-	if (caption) caption.textContent = item.description;
-	const role = gallery.querySelector('[data-gallery-role]');
-	if (role) role.textContent = item.role;
-	const counter = gallery.querySelector('[data-gallery-counter]');
-	if (counter) counter.textContent = counterText;
-	const lightboxImage = gallery.querySelector('[data-lightbox-main]');
-	if (lightboxImage) { lightboxImage.src = item.src; lightboxImage.alt = item.description; }
-	const lightboxCaption = gallery.querySelector('[data-lightbox-caption]');
-	if (lightboxCaption) lightboxCaption.textContent = item.description;
-	const lightboxRole = gallery.querySelector('[data-lightbox-role]');
-	if (lightboxRole) lightboxRole.textContent = item.role;
-	const lightboxCounter = gallery.querySelector('[data-lightbox-counter]');
-	if (lightboxCounter) lightboxCounter.textContent = counterText;
-	gallery.querySelectorAll('[data-gallery-thumbnail]').forEach((button, thumbnailIndex) =>
-		button.setAttribute('aria-current', String(thumbnailIndex === active)));
+	return renderRecordPreview({
+		state, escapeHtml, getDecade, objectTypeCategories, currentPreviewIssues,
+		contentQualityWarnings, renderContentQualityPanel,
+		changeReviewMarkup: `${renderPublicationChangeReview()}`,
+		publicPreviewUrl, recordImages, isMobileLayout, currentVersionPublished,
+	});
 };
 
 const startAlbumPhoto = (sourceRecord, albumId) => {

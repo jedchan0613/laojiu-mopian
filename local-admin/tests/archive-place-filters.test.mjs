@@ -23,9 +23,10 @@ test('不以剥离后缀的方式合并省、市、区、县或未登记地名',
   assert.deepEqual(first.values, ['吉林省', '吉林市', '朝阳区']);
 });
 
-test('未知地点和考证说明退出常规选项，正常地名保留', () => {
+test('未知地点、泛指场景词和考证说明退出常规选项，专有地标与正常地名保留', () => {
   const excluded = [
     '', '未知', '地点未知', '未知地点', '待核', '不详', '地点不详', '地点不明', '无法判断', '不确定', 'UNKNOWN', 'Unknown location', 'N/A',
+    '海滩', '海滩 1', '室内', '宿舍', '宿舍302室', '客车车厢', '照相馆', '机位 2', '拍摄点1',
     '整册地点待核；分件地点见照片档案',
     '北京动物园（仅本组第1图已确认）',
     '天安门前、天安门广场一带（第3、4图）',
@@ -35,9 +36,16 @@ test('未知地点和考证说明退出常规选项，正常地名保留', () =>
     '推定为广州', '可能在上海', 'https://example.invalid/place', '1989',
   ];
   for (const name of excluded) assert.equal(isBrowseableArchivePlace(name), false, name);
-  for (const name of ['上海市', '大连锚地', '旅顺友谊塔', '雅加达港', 'St. Louis', '华盛顿（哥伦比亚特区）']) {
+  for (const name of ['上海市', '大连锚地', '旅顺友谊塔', '雅加达港', '星海公园', '北京动物园', '黄浦江畔', 'St. Louis', '华盛顿（哥伦比亚特区）']) {
     assert.equal(isBrowseableArchivePlace(name), true, name);
   }
+});
+
+test('泛指场景词不进入展示筛选项，但旧链接 matchingValues 仍保留原值匹配', () => {
+  const facets = createArchivePlaceFacets({ country: '中国', province: '广东省', city: '珠海市', specific_place: '海滩' });
+  assert.deepEqual(facets.values, ['中国', '广东省', '珠海']);
+  assert.ok(facets.matchingValues.includes('海滩'), '旧 ?place=海滩 链接仍可匹配');
+  assert.ok(facets.matchingValues.includes('珠海市'));
 });
 
 test('只调整展示选项，旧城市链接、未知链接和考证句链接仍有原值可匹配', () => {
