@@ -905,7 +905,7 @@ const replayedOperationError = (data) => {
 };
 
 const apiPost = async (url, payload, options = {}) => {
-	const managedWrite = ['/api/save-draft', '/api/publish', '/api/withdraw-record', '/api/restore-withdrawn', '/api/restore-recycle', '/api/restore-history'].includes(url) || /^\/api\/admin\/translations\/.+\/(save|publish)\?/.test(url);
+	const managedWrite = ['/api/save-draft', '/api/publish', '/api/withdraw-record', '/api/restore-withdrawn', '/api/restore-recycle', '/api/restore-history', '/api/homepage-curated'].includes(url) || /^\/api\/admin\/translations\/.+\/(save|publish)\?/.test(url);
 	if (managedWrite && pendingWriteReview) throw new Error(`上次写入结果尚待核对，当前输入已保留，本页不会再次执行。请刷新核对。操作编号：${pendingWriteReview.operationId}`);
 	if (managedWrite && state.writeProtocol !== 2) throw new Error('当前管理服务尚未启用写入保护，请更新并重启管理服务，再刷新页面核对。当前输入已保留。');
 	if (['/api/save-draft', '/api/publish', '/api/withdraw-record', '/api/restore-withdrawn', '/api/restore-recycle', '/api/restore-history'].includes(url)) {
@@ -1592,21 +1592,73 @@ const syncHomepageDraftFromSaved = (force = false) => {
 
 const renderHomepageCenter = () => renderHomepageCenterView({ state, escapeHtml, categoryForObjectType });
 
+const waitForHomepageCuratedOperation = async (operationId, stepId) => {
+	setBusy(true, '连接等待超时，正在自动查询后台构建进度…', '网站仍在后台继续生成，完成后将自动刷新，请勿重复提交');
+	let transientFailures = 0;
+	for (let attempt = 0; attempt < 80; attempt += 1) {
+		if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 3000));
+		let response;
+		let data;
+		try {
+			response = await fetch(`/api/operations/${encodeURIComponent(operationId)}`, { cache: 'no-store' });
+			data = await readApiJson(response);
+			if (!response.ok) {
+				if ([401, 403].includes(response.status)) throw Object.assign(new Error(data.error ?? '登录已失效，请重新登录后核对。'), { code: 'AUTH_EXPIRED' });
+				throw new Error(data.error ?? '查询后台构建状态失败。');
+			}
+			transientFailures = 0;
+		} catch (pollError) {
+			if (pollError?.code === 'AUTH_EXPIRED') throw pollError;
+			transientFailures += 1;
+			if (transientFailures >= 5) throw new Error('网络持续中断，无法自动确认构建结果；请稍后刷新页面核对，切勿重复提交。');
+			continue;
+		}
+		const mainStep = (data.operations ?? []).find((entry) => entry.stepId === stepId);
+		if (!mainStep || ['queued', 'running'].includes(mainStep.status)) continue;
+		if (mainStep.status === 'succeeded') {
+			pendingWriteReview = null;
+			await loadBootstrap(state.current?.core?.item_id ?? null, { keepSelectedRecord: Boolean(state.current) });
+			syncHomepageDraftFromSaved(true);
+			renderWorkspaceNavigation();
+			renderWorkspaceCenter();
+			showToast(state.adminMode === 'online' ? '首页封面已更新并正式上线。' : '首页封面已更新并完成本地网站重建。');
+			return;
+		}
+		if (['failed', 'cancelled'].includes(mainStep.status)) {
+			pendingWriteReview = null;
+			throw new Error(mainStep.error || '首页封面更新未完成，已恢复原设置。');
+		}
+		throw new Error(mainStep.error || '后台处理结果需要人工核对，请刷新页面确认最新首页设置。');
+	}
+	throw new Error('后台构建耗时较长，仍在运行中；请稍后刷新页面或点“核对保存结果”确认。');
+};
+
 const saveHomepageCuratedConfig = async () => {
 	const payload = {
 		primaryItemId: state.homepageDraft.primaryItemId,
 		selectedItemIds: [...state.homepageDraft.selectedItemIds],
 		maxSelections: Number(state.homepageDraft.maxSelections ?? 3),
 	};
-	setBusy(true, '正在更新首页封面并重新生成网站…', state.adminMode === 'online' ? '构建通过后将自动切换公开网站，请稍候' : '正在构建本地公开页面，请稍候');
+	const operationId = crypto.randomUUID();
+	const stepId = crypto.randomUUID();
+	setBusy(true, '正在更新首页封面并重新生成网站…', state.adminMode === 'online' ? '构建通过后将自动切换公开网站，请稍候（约 1～2 分钟）' : '正在构建本地公开页面，请稍候');
 	try {
-		const result = await apiPost('/api/homepage-curated', payload);
+		const result = await apiPost('/api/homepage-curated', payload, { operation: { id: operationId, controller: new AbortController() }, stepId });
 		if (result.homepageCurated) state.homepageCurated = result.homepageCurated;
 		syncHomepageDraftFromSaved(true);
 		renderWorkspaceNavigation();
 		renderWorkspaceCenter();
 		showToast(state.adminMode === 'online' ? '首页封面已更新并正式上线。' : '首页封面已更新并完成本地网站重建。');
 	} catch (error) {
+		if (pendingWriteReview?.operationId === operationId) {
+			try {
+				await waitForHomepageCuratedOperation(operationId, stepId);
+				return;
+			} catch (pollError) {
+				showToast(pollError.message || '更新首页封面失败。', true);
+				return;
+			}
+		}
 		showToast(error.message || '更新首页封面失败。', true);
 	} finally {
 		setBusy(false);
@@ -5419,6 +5471,14 @@ elements.reviewButton.addEventListener('click', async () => {
 				else state.current._admin = { ...(state.current._admin ?? {}), revision: current.revision, hasDraft: false, hasOfficial: true, officialRecordStatus: 'ACT' };
 				setSavePhase(state.dirty ? '' : 'saved', '发布结果已核对'); renderEditor();
 				showToast('已确认发布成功，没有重新执行发布。'); return;
+			}
+			if (mainStep.kind === 'homepage-curated') {
+				pendingWriteReview = null;
+				await loadBootstrap(state.current?.core?.item_id ?? null, { keepSelectedRecord: Boolean(state.current) });
+				syncHomepageDraftFromSaved(true);
+				renderWorkspaceNavigation();
+				renderWorkspaceCenter();
+				showToast('已确认首页封面更新成功并上线。'); return;
 			}
 			if (mainStep.kind !== 'save-draft' || !itemIdPattern.test(itemId ?? '')) {
 				// 发布等结果需要核对当前公开版本；不拿其他步骤的收据解除保存限制。
